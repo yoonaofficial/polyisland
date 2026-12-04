@@ -4644,14 +4644,26 @@ function triggerBottomGrammarAction() {
         const btnCancelNickname = document.getElementById('btn-cancel-nickname');
         if (btnCancelNickname) btnCancelNickname.onclick = () => closeModal('modal-edit-nickname');
 
-        document.getElementById('btn-google-login').onclick = async () => {
+document.getElementById('btn-google-login').onclick = async () => {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            provider.setCustomParameters({ prompt: 'select_account' });
             try { 
                 showIslandLoading("地圖生成中...", 30);
-                const cred = await auth.signInWithPopup(new firebase.auth.GoogleAuthProvider());
+                const cred = await auth.signInWithPopup(provider);
                 await verifyAndSyncUser(cred.user, true);
             } catch (err) { 
-                hideIslandLoading();
-                showLoginError(err.message); 
+                if (err.code === 'auth/popup-blocked' || err.code === 'auth/operation-not-supported-in-this-environment') {
+                    try {
+                        await auth.signInWithRedirect(provider);
+                        return;
+                    } catch (redirErr) {
+                        hideIslandLoading();
+                        showLoginError(redirErr.message);
+                    }
+                } else {
+                    hideIslandLoading();
+                    showLoginError(err.message); 
+                }
             }
         };
 
