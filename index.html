@@ -1340,6 +1340,15 @@
         .btn-listen { background: var(--duo-blue); box-shadow: 0 4px 0 #1899d6; }
         .btn-record { background: var(--duo-red); box-shadow: 0 4px 0 #ea2b2b; }
         .btn-record.recording { animation: pulse 1s infinite; background: #dc2626; }
+
+        /* 錄音關卡：切換「語音作答 / 打字作答」 */
+        .answer-mode-wrap { text-align: center; margin: 0 auto 10px auto; width: 100%; max-width: 360px; }
+        .btn-answer-mode-toggle {
+            background: #f1f5f9; color: #475569; border: 2px solid #e2e8f0; border-radius: 999px;
+            padding: 6px 16px; font-size: 0.85rem; font-weight: 800; cursor: pointer;
+        }
+        .btn-answer-mode-toggle:active { transform: translateY(1px); }
+        .answer-typing-box { display: none; flex-direction: column; gap: 6px; margin-top: 10px; }
         @keyframes pulse { 0%{transform: scale(1);} 50%{transform: scale(1.08);} 100%{transform: scale(1);} }
 
         .btn-mic-reset {
@@ -2199,6 +2208,19 @@
                             <i class="fa-solid fa-rotate"></i>
                         </button>
                     </div>
+                    <!-- 作答方式切換：語音 / 打字 -->
+                    <div class="answer-mode-wrap" id="answer-mode-wrap-shadow">
+                        <button type="button" class="btn-answer-mode-toggle" onclick="toggleAnswerMode()">
+                            <i class="fa-solid fa-keyboard"></i> <span class="lbl-answer-mode-toggle">改用打字作答</span>
+                        </button>
+                        <div class="answer-typing-box">
+                            <input type="text" id="input-answer-typed-shadow" class="vocab-input answer-typing-input" placeholder="請輸入答案並按 Enter 送出..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" onkeydown="if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submitTypedAnswer(); }">
+                            <button type="button" class="btn-confirm" onclick="submitTypedAnswer()">
+                                <i class="fa-solid fa-check"></i> 送出答案
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="result-box">
                         <div>辨識結果：<span id="lbl-recognized-text" style="font-weight: bold; color: #374151;">-</span></div>
                         <div class="score-badge" id="lbl-score">判定結果：--</div>
@@ -2283,6 +2305,19 @@
                             <i class="fa-solid fa-rotate"></i>
                         </button>
                     </div>
+                    <!-- 作答方式切換：語音 / 打字 -->
+                    <div class="answer-mode-wrap" id="answer-mode-wrap-chat">
+                        <button type="button" class="btn-answer-mode-toggle" onclick="toggleAnswerMode()">
+                            <i class="fa-solid fa-keyboard"></i> <span class="lbl-answer-mode-toggle">改用打字作答</span>
+                        </button>
+                        <div class="answer-typing-box">
+                            <input type="text" id="input-answer-typed-chat" class="vocab-input answer-typing-input" placeholder="請輸入答案並按 Enter 送出..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" onkeydown="if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submitTypedAnswer(); }">
+                            <button type="button" class="btn-confirm" onclick="submitTypedAnswer()">
+                                <i class="fa-solid fa-check"></i> 送出答案
+                            </button>
+                        </div>
+                    </div>
+
 
                     <div class="result-box">
                         <div>辨識結果：<span id="lbl-chat-recognized-text" style="font-weight: bold; color: #374151;">-</span></div>
@@ -2441,6 +2476,19 @@
                             <i class="fa-solid fa-rotate"></i>
                         </button>
                     </div>
+                    <!-- 作答方式切換：語音 / 打字 -->
+                    <div class="answer-mode-wrap" id="answer-mode-wrap-word-shadow">
+                        <button type="button" class="btn-answer-mode-toggle" onclick="toggleAnswerMode()">
+                            <i class="fa-solid fa-keyboard"></i> <span class="lbl-answer-mode-toggle">改用打字作答</span>
+                        </button>
+                        <div class="answer-typing-box">
+                            <input type="text" id="input-answer-typed-word-shadow" class="vocab-input answer-typing-input" placeholder="請輸入答案並按 Enter 送出..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" onkeydown="if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submitTypedAnswer(); }">
+                            <button type="button" class="btn-confirm" onclick="submitTypedAnswer()">
+                                <i class="fa-solid fa-check"></i> 送出答案
+                            </button>
+                        </div>
+                    </div>
+
                     <div class="result-box">
                         <div>辨識結果：<span id="lbl-word-shadow-recognized-text" style="font-weight: bold; color: #374151;">-</span></div>
                         <div class="score-badge" id="lbl-word-shadow-score">判定結果：--</div>
@@ -2738,13 +2786,43 @@
             let isStartingRecording = false;
             let cachedVoices = [];
 
-            if ('speechSynthesis' in window && typeof window.speechSynthesis.onvoiceschanged !== 'undefined') {
-                window.speechSynthesis.onvoiceschanged = () => {
-                    try {
-                        cachedVoices = window.speechSynthesis.getVoices() || [];
-                    } catch (e) {}
+            if ('speechSynthesis' in window) {
+                const refreshVoices = () => {
+                    try { cachedVoices = window.speechSynthesis.getVoices() || []; } catch (e) {}
                 };
+                refreshVoices(); // Safari / 部分 Android 不一定會觸發 voiceschanged，先主動讀取一次
+                try {
+                    window.speechSynthesis.addEventListener('voiceschanged', refreshVoices);
+                } catch (e) {
+                    window.speechSynthesis.onvoiceschanged = refreshVoices;
+                }
             }
+
+            // 麥克風授權視窗彈出期間（約 10 秒）不判定為離開畫面，避免錄音被中斷
+            let micGraceUntil = 0;
+
+            // 手機瀏覽器規定：第一次使用者操作時先「解鎖」音訊，之後自動播放才不會被擋
+            let audioUnlocked = false;
+            function unlockAudioOnce() {
+                if (audioUnlocked) return;
+                audioUnlocked = true;
+                try {
+                    if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+                        const u = new SpeechSynthesisUtterance(' ');
+                        u.volume = 0;
+                        window.speechSynthesis.speak(u);
+                    }
+                } catch (e) {}
+                try {
+                    const a = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=');
+                    a.volume = 0;
+                    const pr = a.play();
+                    if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+                } catch (e) {}
+            }
+            ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => {
+                document.addEventListener(ev, unlockAudioOnce, { passive: true, capture: true });
+            });
 
             function getSpeechLocale() {
                 const langMap = { 'korean': 'ko-KR', 'japanese': 'ja-JP', 'english': 'en-US' };
@@ -2810,6 +2888,19 @@
                             }
                         };
                         audio.onerror = triggerFallback;
+
+                        // 音檔載入卡住（網路慢）4 秒內未開始播放，就改用 TTS 朗讀
+                        let audioStarted = false;
+                        const stallTimer = setTimeout(() => {
+                            if (!audioStarted && currentAudioInstance === audio) {
+                                try { audio.pause(); } catch (e) {}
+                                triggerFallback();
+                            }
+                        }, 4000);
+                        audio.addEventListener('playing', () => {
+                            audioStarted = true;
+                            clearTimeout(stallTimer);
+                        }, { once: true });
 
                         const playPromise = audio.play();
                         if (playPromise !== undefined && typeof playPromise.catch === 'function') {
@@ -3331,6 +3422,9 @@
                 const resetBtnWord = document.getElementById('btn-reset-word-shadow');
                 if (recBtnWord) { recBtnWord.style.display = 'inline-flex'; recBtnWord.disabled = false; }
                 if (resetBtnWord) resetBtnWord.style.display = 'inline-flex';
+
+                // 依目前作答方式（語音 / 打字）調整畫面
+                applyAnswerModeUI();
             }
 
             function forceResetMicrophoneSession() {
@@ -3972,9 +4066,31 @@ async function verifyAndSyncUser(user, isInteractive = false) {
             if (isIdlePaused) return;
             if (idleTimer) clearTimeout(idleTimer);
             if (challengeSessionStartTime) {
-                idleTimer = setTimeout(() => handleIdleTimeout(false), IDLE_LIMIT_MS);
+                idleTimer = setTimeout(() => {
+                    idleTimer = null;
+                    // 錄音中或語音播放中，視為有在使用，不算閒置
+                    const busy = isRecording || isStartingRecording ||
+                        (currentAudioInstance && !currentAudioInstance.paused) ||
+                        ('speechSynthesis' in window && window.speechSynthesis.speaking);
+                    if (busy) { resetIdleTimer(); return; }
+                    handleIdleTimeout(false);
+                }, IDLE_LIMIT_MS);
             }
         }
+
+        // 任何操作（點擊、觸控、滑動、鍵盤、輸入）都會重新計算閒置時間
+        // 只延後「已啟動」的計時器，不會自行啟動，所以離開關卡後不會誤觸發
+        let lastIdleActivityAt = 0;
+        function handleUserActivity() {
+            if (!idleTimer || isIdlePaused) return;
+            const now = Date.now();
+            if (now - lastIdleActivityAt < 1000) return;
+            lastIdleActivityAt = now;
+            resetIdleTimer();
+        }
+        ['pointerdown', 'pointermove', 'touchstart', 'touchmove', 'keydown', 'wheel', 'scroll', 'input', 'click'].forEach(ev => {
+            document.addEventListener(ev, handleUserActivity, { passive: true, capture: true });
+        });
 
         function clearIdleTimer() {
             if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
@@ -4054,6 +4170,8 @@ async function verifyAndSyncUser(user, isInteractive = false) {
         }
 
         function handleAppVisibilityLoss() {
+            // 麥克風授權視窗彈出時，部分裝置會誤觸發 hidden / pagehide，此時不中斷錄音也不跳視窗
+            if (Date.now() < micGraceUntil) return;
             stopSpeechRecognition();
             if (challengeSessionStartTime && !isIdlePaused) {
                 handleIdleTimeout(true);
@@ -4066,9 +4184,8 @@ async function verifyAndSyncUser(user, isInteractive = false) {
         window.addEventListener('pagehide', () => {
             handleAppVisibilityLoss();
         });
-        window.addEventListener('blur', () => {
-            if (isRecording) stopSpeechRecognition();
-        });
+        // 已移除 blur 時停止錄音：手機彈出授權視窗、鍵盤或系統提示都會觸發 blur，造成錄音被誤停
+        // 真正切到背景的情況，已由上方 visibilitychange / pagehide 處理
 
         function promptSelectModeType(unitId, lesson, mode, label) {
             currentConfig.unit_id = String(unitId);
@@ -7317,8 +7434,22 @@ function displayQuestion() {
             utterance.onend = () => {
                 if (activeSpeechUtterance === utterance) activeSpeechUtterance = null;
             };
-            utterance.onerror = () => {
+            utterance.onerror = (ev) => {
+                const code = ev && ev.error;
                 if (activeSpeechUtterance === utterance) activeSpeechUtterance = null;
+                // 指定的語音在此裝置不可用時，改用系統預設語音重試一次
+                if (code === 'voice-unavailable' || code === 'language-unavailable' || code === 'synthesis-failed') {
+                    try {
+                        const retry = new SpeechSynthesisUtterance(cleanText);
+                        retry.lang = targetLang;
+                        retry.rate = rate;
+                        activeSpeechUtterance = retry;
+                        retry.onend = retry.onerror = () => {
+                            if (activeSpeechUtterance === retry) activeSpeechUtterance = null;
+                        };
+                        synth.speak(retry);
+                    } catch (e) {}
+                }
             };
 
             try {
@@ -8075,7 +8206,10 @@ function displayQuestion() {
                 isStartingRecording = false;
                 isToggling = false;
                 document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
-                if (lbl) lbl.innerText = "此瀏覽器不支援語音辨識，請改用 Chrome 或 Safari";
+                const isInAppBrowser = /(Line\/|FBAN|FBAV|Instagram|MicroMessenger|Messenger)/i.test(navigator.userAgent);
+                if (lbl) lbl.innerText = isInAppBrowser
+                    ? "目前的內建瀏覽器不支援語音辨識，請點右上角選單「以瀏覽器開啟」改用 Chrome 或 Safari，或點上方「改用打字作答」"
+                    : "此瀏覽器不支援語音辨識，請改用 Chrome 或 Safari，或點上方「改用打字作答」";
                 if (sc) {
                     sc.innerText = "判定結果：此裝置不支援語音辨識";
                     sc.style.color = "#ff4b4b";
@@ -8134,8 +8268,6 @@ function displayQuestion() {
 
             rec.onerror = (e) => {
                 const errCode = (e && e.error) ? e.error : 'unknown';
-                if (errCode === 'aborted') return;
-
                 console.warn("語音辨識出錯:", errCode);
                 isStartingRecording = false;
                 isToggling = false;
@@ -8144,14 +8276,18 @@ function displayQuestion() {
                 stopMediaRecording();
 
                 let errMsg = "語音辨識發生錯誤，請再試一次";
-                if (errCode === 'not-allowed' || errCode === 'service-not-allowed') {
-                    errMsg = "麥克風權限未開啟，請至瀏覽器或裝置設定允許麥克風";
+                if (errCode === 'service-not-allowed') {
+                    errMsg = "此裝置的語音辨識服務未開啟（iPhone 請到 設定 › 一般 › 鍵盤，開啟「啟用聽寫」與 Siri）";
+                } else if (errCode === 'not-allowed') {
+                    errMsg = "麥克風權限未開啟，請點網址列左側鎖頭 › 網站設定，允許麥克風後重新整理頁面";
                 } else if (errCode === 'audio-capture') {
-                    errMsg = "找不到可用的麥克風裝置";
+                    errMsg = "找不到可用的麥克風裝置，可改用「打字作答」";
                 } else if (errCode === 'no-speech') {
                     errMsg = "未偵測到語音，請靠近麥克風再念一次";
                 } else if (errCode === 'network') {
                     errMsg = "語音辨識網路連線異常，請確認網路狀態";
+                } else if (errCode === 'aborted') {
+                    errMsg = "錄音被系統中斷，請再點一次麥克風";
                 }
 
                 const activeLbl = getActiveRecognizedLbl();
@@ -8177,6 +8313,110 @@ function displayQuestion() {
             return true;
         }
 
+        /* ===== 作答方式：語音 / 打字（錄音關卡共用） ===== */
+        let answerInputMode = 'voice';
+        (function initAnswerInputMode() {
+            let saved = null;
+            try { saved = localStorage.getItem('preferred_answer_mode'); } catch (e) {}
+            if (saved === 'type' || saved === 'voice') {
+                answerInputMode = saved;
+            } else if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
+                answerInputMode = 'type';   // 此裝置不支援語音辨識，預設直接用打字
+            }
+        })();
+
+        const ANSWER_MIC_BTN_IDS = [
+            'btn-start-record', 'btn-reset-shadow',
+            'btn-chat-start-record', 'btn-reset-chat',
+            'btn-word-shadow-start-record', 'btn-reset-word-shadow'
+        ];
+
+        function syncMicButtonsForAnswerMode() {
+            const isType = (answerInputMode === 'type');
+            ANSWER_MIC_BTN_IDS.forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = isType ? 'none' : 'inline-flex';
+            });
+        }
+
+        function applyAnswerModeUI() {
+            const isType = (answerInputMode === 'type');
+            document.querySelectorAll('.answer-mode-wrap').forEach(wrap => {
+                wrap.style.display = 'block';
+                const box = wrap.querySelector('.answer-typing-box');
+                const input = wrap.querySelector('.answer-typing-input');
+                const lbl = wrap.querySelector('.lbl-answer-mode-toggle');
+                const icon = wrap.querySelector('.btn-answer-mode-toggle i');
+                if (box) box.style.display = isType ? 'flex' : 'none';
+                if (input) input.value = '';
+                if (lbl) lbl.innerText = isType ? '改用語音作答' : '改用打字作答';
+                if (icon) icon.className = isType ? 'fa-solid fa-microphone' : 'fa-solid fa-keyboard';
+            });
+            syncMicButtonsForAnswerMode();
+        }
+
+        function getActiveTypedInput() {
+            const key = (currentConfig.mode === 'word_shadow') ? 'word-shadow' :
+                        (currentConfig.mode === 'sentence_chat') ? 'chat' : 'shadow';
+            return document.getElementById('input-answer-typed-' + key);
+        }
+
+        function toggleAnswerMode() {
+            stopSpeechRecognition();
+            answerInputMode = (answerInputMode === 'type') ? 'voice' : 'type';
+            try { localStorage.setItem('preferred_answer_mode', answerInputMode); } catch (e) {}
+
+            // 清掉尚未比對的語音結果（不動「顯示正確答案」等其他按鈕）
+            lastRecognizedSpeechText = "";
+            ['btn-submit-speech-eval', 'btn-word-shadow-submit-speech-eval', 'btn-chat-submit-speech-eval'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.style.display = 'none';
+            });
+
+            applyAnswerModeUI();
+            if (answerInputMode === 'type') {
+                const input = getActiveTypedInput();
+                if (input) setTimeout(() => input.focus(), 80);
+            }
+        }
+
+        function submitTypedAnswer() {
+            const input = getActiveTypedInput();
+            const typed = input ? input.value.trim() : '';
+            if (!typed) {
+                if (input) input.focus();
+                return;
+            }
+
+            // 韓文關卡：純英文字母（沒有韓文）直接提示，與語音作答的規則一致
+            if (currentConfig.category === 'korean' && /[a-zA-Z]/.test(typed) && !containsKorean(typed)) {
+                const sc = getActiveScoreLbl();
+                if (sc) {
+                    sc.innerHTML = "判定結果：<span style='color:#ef4444;'>請用韓文作答</span>";
+                }
+                return;
+            }
+
+            // 沿用語音作答的比對流程：把輸入文字當成辨識結果
+            lastRecognizedSpeechText = typed;
+            const lbl = getActiveRecognizedLbl();
+            if (lbl) lbl.innerText = typed;
+
+            evaluateUserSpeech();
+
+            // evaluateUserSpeech 內的 hideRecordingControls 可能把麥克風鈕又顯示出來，這裡重新隱藏
+            syncMicButtonsForAnswerMode();
+
+            if (currentConfig.mode === 'word_shadow') {
+                // 單字跟讀可重複作答：清空輸入框方便再試
+                if (input) { input.value = ''; }
+            } else {
+                // 句子跟讀 / 對話挑戰：作答後與麥克風一樣收起，直到下一題
+                const wrap = input ? input.closest('.answer-mode-wrap') : null;
+                if (wrap) wrap.style.display = 'none';
+            }
+        }
+
         async function toggleRecording() {
             if (isToggling || isStartingRecording) return;
             isToggling = true;
@@ -8186,6 +8426,7 @@ function displayQuestion() {
                     stopSpeechRecognition();
                 } else {
                     isStartingRecording = true;
+                    micGraceUntil = Date.now() + 10000;
                     lastRecognizedSpeechText = "";
                     revokeUserAudioUrl();
                     resetSpeechEvalButtons();
@@ -8197,6 +8438,16 @@ function displayQuestion() {
                         const activeLbl = getActiveRecognizedLbl();
                         if (activeLbl) activeLbl.innerText = "正在啟動麥克風...";
                         recognition.start();
+
+                        // 啟動保險：20 秒仍未開始錄音，自動復原按鈕，避免按鈕卡死無反應
+                        const startedRec = recognition;
+                        setTimeout(() => {
+                            if (recognition === startedRec && isStartingRecording) {
+                                stopSpeechRecognition();
+                                const l = getActiveRecognizedLbl();
+                                if (l) l.innerText = "麥克風啟動逾時，請確認已允許麥克風權限後再試一次";
+                            }
+                        }, 20000);
                     } else {
                         isStartingRecording = false;
                     }
