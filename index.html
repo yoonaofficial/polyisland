@@ -2801,6 +2801,9 @@
             // 麥克風授權視窗彈出期間（約 10 秒）不判定為離開畫面，避免錄音被中斷
             let micGraceUntil = 0;
 
+            // 記錄最近一次 speechSynthesis.cancel() 的時間：cancel 後立刻 speak，部分瀏覽器會把語音吞掉
+            let lastTTSCancelAt = 0;
+
             // 手機瀏覽器規定：第一次使用者操作時先「解鎖」音訊，之後自動播放才不會被擋
             let audioUnlocked = false;
             function unlockAudioOnce() {
@@ -2844,6 +2847,7 @@
                     try {
                         activeSpeechUtterance = null;
                         window.speechSynthesis.cancel();
+                        lastTTSCancelAt = Date.now();
                     } catch (e) {}
                 }
             }
@@ -7452,22 +7456,56 @@ function displayQuestion() {
                 }
             };
 
-            try {
-                if (synth.paused) {
-                    synth.resume();
+            let ttsStarted = false;
+            utterance.onstart = () => { ttsStarted = true; };
+
+            const doSpeak = (u) => {
+                try {
+                    if (synth.paused) synth.resume();
+                    synth.speak(u);
+                } catch (e) {
+                    console.warn("TTS 朗讀失敗:", e);
                 }
+            };
+
+            // 決定要等多久再朗讀：剛 cancel 過（或現在正在朗讀）就先等一下，避免語音被吞掉
+            let waitMs = 0;
+            try {
                 if (synth.speaking || synth.pending) {
                     synth.cancel();
-                    setTimeout(() => {
-                        if (activeSpeechUtterance === utterance) {
-                            synth.speak(utterance);
-                        }
-                    }, 60);
+                    lastTTSCancelAt = Date.now();
+                    waitMs = 150;
                 } else {
-                    synth.speak(utterance);
+                    const sinceCancel = Date.now() - lastTTSCancelAt;
+                    if (sinceCancel < 150) waitMs = 150 - sinceCancel;
                 }
-            } catch (e) {
-                console.warn("TTS 朗讀失敗:", e);
+            } catch (e) {}
+
+            const startSpeaking = () => {
+                if (activeSpeechUtterance !== utterance) return;
+                doSpeak(utterance);
+
+                // 保險：1.5 秒內仍沒開始朗讀（指定語音失效等），改用系統預設語音再試一次
+                setTimeout(() => {
+                    if (ttsStarted || activeSpeechUtterance !== utterance) return;
+                    try { synth.cancel(); lastTTSCancelAt = Date.now(); } catch (e) {}
+                    const retry = new SpeechSynthesisUtterance(cleanText);
+                    retry.lang = targetLang;
+                    retry.rate = rate;
+                    activeSpeechUtterance = retry;
+                    retry.onend = retry.onerror = () => {
+                        if (activeSpeechUtterance === retry) activeSpeechUtterance = null;
+                    };
+                    setTimeout(() => {
+                        if (activeSpeechUtterance === retry) doSpeak(retry);
+                    }, 150);
+                }, 1500);
+            };
+
+            if (waitMs > 0) {
+                setTimeout(startSpeaking, waitMs);
+            } else {
+                startSpeaking();
             }
         }
 
