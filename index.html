@@ -1341,6 +1341,15 @@
         .btn-record { background: var(--duo-red); box-shadow: 0 4px 0 #ea2b2b; }
         .btn-record.recording { animation: pulse 1s infinite; background: #dc2626; }
 
+        /* 金幣異動提示（進入模式扣款、同步失敗） */
+        .coin-toast {
+            position: fixed; left: 50%; top: 16px; transform: translateX(-50%) translateY(-24px);
+            background: rgba(15, 23, 42, 0.92); color: #fff; padding: 10px 18px; border-radius: 999px;
+            font-weight: 800; font-size: 0.95rem; z-index: 100000; opacity: 0; pointer-events: none;
+            transition: opacity 0.3s ease, transform 0.3s ease; max-width: 90vw; text-align: center;
+        }
+        .coin-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
         /* 錄音關卡：切換「語音作答 / 打字作答」 */
         .answer-mode-wrap { text-align: center; margin: 0 auto 10px auto; width: 100%; max-width: 360px; }
         .btn-answer-mode-toggle {
@@ -3569,39 +3578,150 @@
                 flagElem.innerText = flagMap[currentConfig.category] || '🌐';
             }
 
-            async function recordSessionFocusTime() {
-                if (!challengeSessionStartTime) return 0;
+            /* ===== 有效學習時間計時 =====
+               規則：頁面在前景、未被閒置視窗暫停、且最近 ACTIVE_WINDOW_MS 內有點擊/按鍵/輸入，才每秒累計；
+               單題最多計 ACTIVE_PER_QUESTION_CAP_SEC 秒。通關時間與學習總時數共用這份有效時間。 */
+            const ACTIVE_WINDOW_MS = 30 * 1000;          // 最近 30 秒內有操作才計時
+            const ACTIVE_PER_QUESTION_CAP_SEC = 60;      // 單題最多計 60 秒
+            const FOCUS_PENDING_KEY_PREFIX = 'pending_focus_seconds_';
+
+            let activeSecondsThisChallenge = 0;   // 本次挑戰累計的有效秒數（跨閒置暫停累加，即通關時間）
+            let questionCreditSeconds = 0;        // 目前這一題已計入的秒數
+            let lastMeaningfulActionAt = 0;
+            let activeLastTickAt = 0;
+            let activeLastCheckpointAt = 0;
+            let pendingFocusSeconds = 0;          // 尚未寫入雲端的有效秒數
+            let pendingFocusOwnerUid = null;
+            let recoveredFocusUid = null;
+
+            function markMeaningfulAction() {
+                lastMeaningfulActionAt = Date.now();
+            }
+
+            // 換題時呼叫：重置單題上限
+            function onActiveQuestionChanged() {
+                questionCreditSeconds = 0;
+                markMeaningfulAction();
+            }
+
+            function persistPendingFocusLocal() {
+                if (!pendingFocusOwnerUid) return;
+                try {
+                    const key = FOCUS_PENDING_KEY_PREFIX + pendingFocusOwnerUid;
+                    if (pendingFocusSeconds > 0) localStorage.setItem(key, String(pendingFocusSeconds));
+                    else localStorage.removeItem(key);
+                } catch (e) {}
+            }
+
+            function recoverPendingFocusLocal() {
+                if (!currentUser) return;
+                const uid = currentUser.uid;
+                if (pendingFocusOwnerUid && pendingFocusOwnerUid !== uid) {
+                    persistPendingFocusLocal();   // 換帳號：舊帳號的待寫入秒數先存回本機，不算給新帳號
+                    pendingFocusSeconds = 0;
+                    pendingFocusOwnerUid = null;
+                }
+                if (recoveredFocusUid === uid) return;
+                recoveredFocusUid = uid;
+                try {
+                    const saved = Number(localStorage.getItem(FOCUS_PENDING_KEY_PREFIX + uid) || 0);
+                    if (saved > 0) {
+                        pendingFocusOwnerUid = uid;
+                        pendingFocusSeconds += saved;   // 補寫上次中途離開、尚未送出的時間
+                    }
+                } catch (e) {}
+            }
+
+            function creditActiveSeconds(sec) {
+                questionCreditSeconds += sec;
+                activeSecondsThisChallenge += sec;
+                if (!currentUser) return;
+                if (pendingFocusOwnerUid && pendingFocusOwnerUid !== currentUser.uid) {
+                    persistPendingFocusLocal();
+                    pendingFocusSeconds = 0;
+                }
+                pendingFocusOwnerUid = currentUser.uid;
+                pendingFocusSeconds += sec;
+            }
+
+            function activeTimeTick() {
                 const now = Date.now();
-                const elapsedSeconds = Math.max(0, Math.round((now - challengeSessionStartTime) / 1000));
-                challengeSessionStartTime = null;
+                const delta = Math.min(2, Math.max(0, (now - activeLastTickAt) / 1000));   // 以實際經過時間計算，避免計時器誤差
+                activeLastTickAt = now;
 
-                if (elapsedSeconds <= 0) return 0;
+                if (!challengeSessionStartTime || isIdlePaused || document.hidden) return;
+                if (now - lastMeaningfulActionAt > ACTIVE_WINDOW_MS) return;
 
-                if (!window.currentUserData) window.currentUserData = {};
-                const currentTotalSeconds = Number(window.currentUserData.focusSeconds || (window.currentUserData.focusHours ? window.currentUserData.focusHours * 3600 : 0));
-                const updatedTotalSeconds = currentTotalSeconds + elapsedSeconds;
+                const room = ACTIVE_PER_QUESTION_CAP_SEC - questionCreditSeconds;
+                if (room <= 0) return;
+                creditActiveSeconds(Math.min(delta, room));
 
-                window.currentUserData.focusSeconds = updatedTotalSeconds;
-                window.currentUserData.focusHours = Number((updatedTotalSeconds / 3600).toFixed(4));
+                // 每 15 秒把待寫入的時間存到本機，避免中途關閉瀏覽器遺失
+                if (now - activeLastCheckpointAt >= 15000) {
+                    activeLastCheckpointAt = now;
+                    persistPendingFocusLocal();
+                }
+            }
 
-                const formattedText = formatFocusDurationText(updatedTotalSeconds);
+            function startActiveTimeTracking() {
+                activeSecondsThisChallenge = 0;
+                questionCreditSeconds = 0;
+                lastMeaningfulActionAt = Date.now();
+                activeLastTickAt = Date.now();
+                activeLastCheckpointAt = Date.now();
+                recoverPendingFocusLocal();
+                flushFocusSeconds();   // 補寫上次遺留的時間（不等待）
+            }
+
+            ['pointerdown', 'keydown', 'input'].forEach(ev => {
+                document.addEventListener(ev, markMeaningfulAction, { passive: true, capture: true });
+            });
+            setInterval(activeTimeTick, 1000);
+
+            // 把待寫入的有效秒數寫入使用者的學習總時數（整數秒寫入，小數秒留待下次）
+            async function flushFocusSeconds() {
+                if (!currentUser || !window.currentUserData || pendingFocusOwnerUid !== currentUser.uid) {
+                    persistPendingFocusLocal();
+                    return;
+                }
+                const amount = Math.floor(pendingFocusSeconds);
+                if (amount <= 0) return;
+                pendingFocusSeconds -= amount;
+
+                const ud = window.currentUserData;
+                const currentTotal = Number(ud.focusSeconds || (ud.focusHours ? ud.focusHours * 3600 : 0));
+                const updatedTotal = currentTotal + amount;
+                ud.focusSeconds = updatedTotal;
+                ud.focusHours = Number((updatedTotal / 3600).toFixed(4));
+
+                const formattedText = formatFocusDurationText(updatedTotal);
                 const dashFocus = document.getElementById('dash-focus-hours');
                 const myAccountFocus = document.getElementById('myaccount-focus-text');
                 if (dashFocus) dashFocus.innerText = formattedText;
                 if (myAccountFocus) myAccountFocus.innerText = formattedText;
+                persistPendingFocusLocal();
 
-                if (currentUser) {
-                    try {
-                        await db.collection("users").doc(currentUser.uid).set({
-                            focusSeconds: firebase.firestore.FieldValue.increment(elapsedSeconds),
-                            focusHours: Number((updatedTotalSeconds / 3600).toFixed(4))
-                        }, { merge: true });
-                    } catch (e) {
-                        console.error("更新專注秒數至雲端失敗:", e);
-                    }
+                try {
+                    await db.collection("users").doc(currentUser.uid).set({
+                        focusSeconds: firebase.firestore.FieldValue.increment(amount),
+                        focusHours: Number((updatedTotal / 3600).toFixed(4))
+                    }, { merge: true });
+                } catch (e) {
+                    console.error("更新專注秒數至雲端失敗:", e);
+                    // 寫入失敗：退回待寫入並還原畫面，下次再補寫
+                    pendingFocusSeconds += amount;
+                    ud.focusSeconds = currentTotal;
+                    ud.focusHours = Number((currentTotal / 3600).toFixed(4));
+                    persistPendingFocusLocal();
                 }
+            }
 
-                return elapsedSeconds;
+            // 結算目前這段學習：寫入有效時間，回傳「本次挑戰累計有效秒數」（含閒置暫停前的各段）
+            async function recordSessionFocusTime() {
+                challengeSessionStartTime = null;
+                const total = Math.round(activeSecondsThisChallenge);
+                await flushFocusSeconds();
+                return total;
             }
 
             function getModeTagText() {
@@ -4144,6 +4264,8 @@ async function verifyAndSyncUser(user, isInteractive = false) {
             closeModal('modal-idle-timeout');
             isIdlePaused = false;
             challengeSessionStartTime = Date.now();
+            activeLastTickAt = Date.now();
+            markMeaningfulAction();
 
             if (activeChallengeType === 'timed') {
                 const targetKey = (currentConfig.mode === 'word_shadow') ? 'word-shadow' :
@@ -4212,6 +4334,7 @@ async function verifyAndSyncUser(user, isInteractive = false) {
             if (mode === 'grammar' || mode === 'trace') {
                 activeChallengeType = 'practice';
                 // 字母臨摹有星級獎勵，視為練習模式扣金幣；語法觀念沒有星級也不扣
+                lastEntryCoinCost = 0;
                 if (mode === 'trace' && !chargeEntryCoins('practice')) return;
                 selectLessonAndMode(lesson, mode);
                 return;
@@ -4419,7 +4542,7 @@ async function verifyAndSyncUser(user, isInteractive = false) {
         }
 
         function launchSettlementModal(data) {
-            const { finalScore, starInfo, elapsedSeconds, bestTime, accuracy, gainedXp, gainedCoins, globalBest } = data;
+            const { finalScore, starInfo, elapsedSeconds, bestTime, accuracy, gainedXp, gainedCoins, entryCost, globalBest } = data;
             const starsCount = starInfo.stars;
 
             document.getElementById('lbl-settlement-score').innerText = `${finalScore} 分`;
@@ -4437,7 +4560,8 @@ async function verifyAndSyncUser(user, isInteractive = false) {
             const coinElem = document.getElementById('lbl-settlement-coins');
             if (coinElem) {
                 const coinValue = Number(gainedCoins) || 0;
-                coinElem.innerText = (coinValue > 0) ? `+${coinValue}` : (starsCount >= 1 ? "+0" : "+0（需至少一星）");
+                const costSuffix = (Number(entryCost) > 0) ? `（進入花費 -${entryCost}）` : '';
+                coinElem.innerText = ((coinValue > 0) ? `+${coinValue}` : (starsCount >= 1 ? "+0" : "+0（需至少一星）")) + costSuffix;
             }
 
             // 通關時間：至少一顆星才會記錄
@@ -5307,6 +5431,21 @@ document.getElementById('btn-google-login').onclick = async () => {
         const COIN_ENTRY_COST   = { practice: 5, entry: 10, timed: 15 };
         // 尚未有金幣紀錄的帳號起始金幣（設成 0 則新帳號需由後台發放才能進入關卡）
         const STARTING_COINS = 100;
+        let lastEntryCoinCost = 0;   // 最近一次進入模式實際扣的金幣（結算視窗顯示用）
+
+        function showCoinToast(message) {
+            let el = document.getElementById('coin-toast');
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'coin-toast';
+                el.className = 'coin-toast';
+                document.body.appendChild(el);
+            }
+            el.innerText = message;
+            el.classList.add('show');
+            clearTimeout(showCoinToast._t);
+            showCoinToast._t = setTimeout(() => el.classList.remove('show'), 2400);
+        }
 
         function calcPassXp(type, priorPassCount) {
             const t = (XP_FIRST_PASS[type] !== undefined) ? type : 'practice';
@@ -5337,7 +5476,10 @@ document.getElementById('btn-google-login').onclick = async () => {
             if (!currentUser || !window.currentUserData) return;
             try {
                 await db.collection('users').doc(currentUser.uid).set({ coins: getUserCoins() }, { merge: true });
-            } catch (e) { console.error("更新金幣失敗:", e); }
+            } catch (e) {
+                console.error("更新金幣失敗:", e);
+                showCoinToast("⚠️ 金幣同步雲端失敗，請檢查網路或資料庫權限");
+            }
         }
 
         async function addCoins(amount) {
@@ -5357,8 +5499,10 @@ document.getElementById('btn-google-login').onclick = async () => {
                 return false;
             }
             window.currentUserData.coins = have - cost;
+            lastEntryCoinCost = cost;
             updateCoinDisplay();
             persistCoins();   // 不等待雲端寫入，避免延遲進入關卡
+            if (cost > 0) showCoinToast(`🪙 進入模式 -${cost} 金幣（剩餘 ${getUserCoins()}）`);
             return true;
         }
 
@@ -5676,12 +5820,11 @@ document.getElementById('btn-google-login').onclick = async () => {
                 ? Math.round(Math.min(passedSubQuestions.size, totalChallengeQuestions) / totalChallengeQuestions * 100)
                 : finalScore;
 
-            let elapsedSeconds = 0;
-            if (starInfo.stars >= 1) {
-                elapsedSeconds = await recordSessionFocusTime();
-            } else {
-                challengeSessionStartTime = null;
-            }
+            // 有效學習時間一律結算（含未拿星星的嘗試）；通關時間僅在至少一顆星時才記錄
+            let elapsedSeconds = await recordSessionFocusTime();
+            if (starInfo.stars < 1) elapsedSeconds = 0;
+            // 平均每題不到 1 秒視為不合理，不採計為通關時間（避免異常紀錄洗榜）
+            if (totalChallengeQuestions > 0 && elapsedSeconds < totalChallengeQuestions) elapsedSeconds = 0;
 
             const result = await saveChallengeScoreRecord(finalScore, elapsedSeconds);
 
@@ -5727,6 +5870,7 @@ document.getElementById('btn-google-login').onclick = async () => {
                 accuracy: accuracyPercent,
                 gainedXp: gainedXp,
                 gainedCoins: gainedCoins,
+                entryCost: lastEntryCoinCost,
                 globalBest: globalBest
             });
         }
@@ -5768,6 +5912,7 @@ document.getElementById('btn-google-login').onclick = async () => {
             resetChallengeProgress();
 
             challengeSessionStartTime = Date.now();
+            startActiveTimeTracking();
             isIdlePaused = false;
             resetIdleTimer();
 
@@ -5850,6 +5995,7 @@ document.getElementById('btn-google-login').onclick = async () => {
         }
 
         function showCurrentGrammarDialog() {
+            onActiveQuestionChanged();
             if (!currentGrammarItem || !currentGrammarItem.dialogs) return;
             const total = currentGrammarItem.dialogs.length;
             const hasQuiz = (currentGrammarItem.expandedQuizzes && currentGrammarItem.expandedQuizzes.length > 0);
@@ -6052,6 +6198,7 @@ document.getElementById('btn-google-login').onclick = async () => {
         }
 
         function showGrammarQuizArea() {
+            onActiveQuestionChanged();
             isGrammarQuizSubmitted = false;
 
             const areaDialog = document.getElementById('area-grammar-dialog');
@@ -6626,6 +6773,7 @@ document.getElementById('btn-google-login').onclick = async () => {
         }
 
         function displayTraceQuestion() {
+            onActiveQuestionChanged();
             isCurrentQuestionAnswered = false;
             const cur = traceQuestions[traceIndex];
             
@@ -6784,6 +6932,7 @@ document.getElementById('btn-google-login').onclick = async () => {
         }
 
         function displayWordQuestion() {
+            onActiveQuestionChanged();
             stopSpeechRecognition();
             resetSpeechEvalButtons();
             restoreRecordingControls();
@@ -7231,6 +7380,7 @@ document.getElementById('btn-google-login').onclick = async () => {
             }
         }
 function displayQuestion() {
+            onActiveQuestionChanged();
             stopSpeechRecognition();
             resetSpeechEvalButtons();
             restoreRecordingControls();
@@ -7961,6 +8111,7 @@ function displayQuestion() {
         }
 
         function displayChatRound(autoPlayOpponent = true) {
+            onActiveQuestionChanged();
             stopSpeechRecognition();
             revokeUserAudioUrl();
             restoreRecordingControls();
