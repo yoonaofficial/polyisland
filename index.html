@@ -1969,12 +1969,28 @@
                     <span class="settlement-stat-val" id="lbl-settlement-score" style="color: var(--duo-green);">100 分</span>
                 </div>
                 <div class="settlement-stat-row">
-                    <span><i class="fa-solid fa-stopwatch" style="color: var(--duo-blue);"></i> 本次耗時</span>
-                    <span class="settlement-stat-val" id="lbl-settlement-time">00:45</span>
+                    <span><i class="fa-solid fa-percent" style="color: var(--duo-green);"></i> 答題率</span>
+                    <span class="settlement-stat-val" id="lbl-settlement-accuracy" style="color: var(--duo-green);">100%</span>
                 </div>
                 <div class="settlement-stat-row" style="border-top: 1px dashed #e2e8f0; padding-top: 6px;">
-                    <span><i class="fa-solid fa-medal" style="color: var(--duo-gold);"></i> 歷史最快</span>
-                    <span class="settlement-stat-val" id="lbl-settlement-best-time" style="color: var(--duo-gold);">00:30</span>
+                    <span><i class="fa-solid fa-bolt" style="color: var(--duo-orange);"></i> 獲得經驗值</span>
+                    <span class="settlement-stat-val" id="lbl-settlement-xp" style="color: var(--duo-orange);">+0 XP</span>
+                </div>
+                <div class="settlement-stat-row" style="border-top: 1px dashed #e2e8f0; padding-top: 6px;">
+                    <span><i class="fa-solid fa-circle-dollar-to-slot" style="color: var(--duo-gold);"></i> 獲得金幣</span>
+                    <span class="settlement-stat-val" id="lbl-settlement-coins" style="color: var(--duo-gold);">+0</span>
+                </div>
+                <div class="settlement-stat-row" style="border-top: 1px dashed #e2e8f0; padding-top: 6px;">
+                    <span><i class="fa-solid fa-stopwatch" style="color: var(--duo-blue);"></i> 通關時間</span>
+                    <span class="settlement-stat-val" id="lbl-settlement-time">0 分 45 秒</span>
+                </div>
+                <div class="settlement-stat-row" style="border-top: 1px dashed #e2e8f0; padding-top: 6px;">
+                    <span><i class="fa-solid fa-medal" style="color: var(--duo-gold);"></i> 個人最快</span>
+                    <span class="settlement-stat-val" id="lbl-settlement-best-time" style="color: var(--duo-gold);">0 分 30 秒</span>
+                </div>
+                <div class="settlement-stat-row" style="border-top: 1px dashed #e2e8f0; padding-top: 6px;">
+                    <span><i class="fa-solid fa-crown" style="color: #a855f7;"></i> 全站最快</span>
+                    <span class="settlement-stat-val" id="lbl-settlement-global-best" style="color: #a855f7; text-align: right;">--</span>
                 </div>
             </div>
 
@@ -2055,12 +2071,12 @@
                 <span id="lbl-streak-days">1</span> 天
             </div>
             <div class="user-meta-item">
-                <i class="fa-solid fa-star" style="color: var(--duo-gold);"></i>
-                <span id="lbl-xp">0</span>
+                <i class="fa-solid fa-circle-dollar-to-slot" style="color: var(--duo-gold);"></i>
+                <span id="lbl-coins">0</span>
             </div>
             <div class="user-meta-item">
                 <i class="fa-solid fa-bolt-lightning" style="color: var(--duo-purple);"></i>
-                <span>100</span>
+                <span id="lbl-bolt-xp">0</span>
             </div>
             <div class="user-meta-item" id="btn-level-trigger" onclick="triggerLevelSelectionModal()" style="color: var(--duo-blue); border: 1.5px solid #e0f2fe; border-radius: 10px;">
                 <span id="lbl-user-level">1A</span>
@@ -2629,12 +2645,12 @@
 
                     <div style="display: flex; flex-direction: column; gap: 8px; font-size: 0.9rem; font-weight: bold; color: #475569; margin-bottom: 20px;">
                         <div style="display: flex; justify-content: space-between;">
-                            <span>剩餘能量：</span>
-                            <span style="color: var(--duo-purple); font-weight: 900;"><i class="fa-solid fa-bolt-lightning"></i> 100</span>
+                            <span>金幣：</span>
+                            <span style="color: var(--duo-gold); font-weight: 900;"><i class="fa-solid fa-circle-dollar-to-slot"></i> <span id="myaccount-coins">0</span></span>
                         </div>
                         <div style="display: flex; justify-content: space-between;">
                             <span>累積經驗 (XP)：</span>
-                            <span style="color: var(--duo-gold); font-weight: 900;"><i class="fa-solid fa-star"></i> <span id="myaccount-xp">0</span></span>
+                            <span style="color: var(--duo-purple); font-weight: 900;"><i class="fa-solid fa-bolt-lightning"></i> <span id="myaccount-xp">0</span></span>
                         </div>
                         <div style="display: flex; justify-content: space-between;">
                             <span>累計專注時長：</span>
@@ -3993,11 +4009,11 @@ async function verifyAndSyncUser(user, isInteractive = false) {
                 const isCompleted = completedList.includes(`${currentConfig.category}_${currentConfig.level}_${unitId}_${task.lesson}_${task.mode}`);
                 const isCurrent = (idx === currentTaskIndex);
 
+                // 地圖只顯示「挑戰模式」拿到的星星（字母臨摹沒有挑戰模式可選，沿用其練習星數）
                 let bestStar = 0;
-                ['practice', 'entry', 'timed'].forEach(t => {
-                    const rec = getStoredBestRecord(task.lesson, task.mode, t, unitId);
-                    if (rec && rec.stars > bestStar) bestStar = rec.stars;
-                });
+                const mapStarType = (task.mode === 'trace') ? 'practice' : 'timed';
+                const rec = getStoredBestRecord(task.lesson, task.mode, mapStarType, unitId);
+                if (rec && rec.stars > 0) bestStar = rec.stars;
                 let starIcons = bestStar > 0 ? '★'.repeat(bestStar) : '• • •';
 
                 const row = document.createElement('div');
@@ -4195,6 +4211,8 @@ async function verifyAndSyncUser(user, isInteractive = false) {
             currentConfig.unit_id = String(unitId);
             if (mode === 'grammar' || mode === 'trace') {
                 activeChallengeType = 'practice';
+                // 字母臨摹有星級獎勵，視為練習模式扣金幣；語法觀念沒有星級也不扣
+                if (mode === 'trace' && !chargeEntryCoins('practice')) return;
                 selectLessonAndMode(lesson, mode);
                 return;
             }
@@ -4240,6 +4258,7 @@ async function verifyAndSyncUser(user, isInteractive = false) {
         }
 
         function confirmLaunchMode(type) {
+            if (!chargeEntryCoins(type)) return;   // 金幣不足：停留在模式選擇視窗
             closeModal('modal-select-mode-type');
             activeChallengeType = type;
             if (pendingLesson && pendingMode) {
@@ -4255,6 +4274,14 @@ async function verifyAndSyncUser(user, isInteractive = false) {
             const bestStars = existingRecord ? Math.max(existingRecord.stars, starInfo.stars) : starInfo.stars;
             const bestStarLabel = calculateStars(bestScore).label;
 
+            // 通關次數（獲得至少一顆星才算）：舊資料若已有星級，視為已通關 1 次
+            let priorPassCount = 0;
+            if (existingRecord) {
+                priorPassCount = Number.isFinite(existingRecord.passCount)
+                    ? existingRecord.passCount
+                    : ((existingRecord.stars >= 1) ? 1 : 0);
+            }
+
             let bestTime = existingRecord ? (existingRecord.bestTime || null) : null;
             if (starInfo.stars >= 1 && elapsedSeconds !== null && elapsedSeconds > 0) {
                 if (bestTime === null || elapsedSeconds < bestTime) bestTime = elapsedSeconds;
@@ -4267,6 +4294,7 @@ async function verifyAndSyncUser(user, isInteractive = false) {
                 lastScore: finalScore,
                 bestTime: bestTime,
                 lastTime: (starInfo.stars >= 1) ? elapsedSeconds : null,
+                passCount: priorPassCount + (starInfo.stars >= 1 ? 1 : 0),
                 updatedAt: Date.now()
             };
 
@@ -4285,7 +4313,7 @@ async function verifyAndSyncUser(user, isInteractive = false) {
                 }
             }
 
-            return { finalScore, starInfo, bestScore, bestStarLabel, bestTime, elapsedSeconds };
+            return { finalScore, starInfo, bestScore, bestStarLabel, bestTime, elapsedSeconds, priorPassCount };
         }
 
         function triggerFireworks(durationMs = 3500) {
@@ -4359,13 +4387,72 @@ async function verifyAndSyncUser(user, isInteractive = false) {
             animate();
         }
 
+        // 秒數 → 「X 分 Y 秒」（無效或未記錄時回傳 fallback）
+        function formatDurationCN(totalSeconds, fallback = '--') {
+            const t = Number(totalSeconds);
+            if (!t || t < 0) return fallback;
+            const m = Math.floor(t / 60);
+            const sec = Math.floor(t % 60);
+            return `${m} 分 ${sec} 秒`;
+        }
+
+        // 查詢「所有人」在此關卡的最快通關時間（讀取各使用者已記錄的 modeScores.<key>.bestTime）
+        async function fetchGlobalBestTime(recordKey) {
+            try {
+                const fp = new firebase.firestore.FieldPath('modeScores', recordKey, 'bestTime');
+                const queryPromise = db.collection('users').where(fp, '>', 0).orderBy(fp, 'asc').limit(1).get();
+                const timeoutPromise = new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 4000));
+                const snap = await Promise.race([queryPromise, timeoutPromise]);
+                if (!snap || snap.empty) return null;
+                const doc = snap.docs[0];
+                const time = Number(doc.get(fp));
+                if (!(time > 0)) return null;
+                return {
+                    time: time,
+                    name: doc.get('displayName') || '學生',
+                    isMine: !!(currentUser && doc.id === currentUser.uid)
+                };
+            } catch (e) {
+                console.warn("取得全站最快時間失敗:", e);
+                return null;
+            }
+        }
+
         function launchSettlementModal(data) {
-            const { finalScore, starInfo, elapsedSeconds, bestTime } = data;
+            const { finalScore, starInfo, elapsedSeconds, bestTime, accuracy, gainedXp, gainedCoins, globalBest } = data;
             const starsCount = starInfo.stars;
 
             document.getElementById('lbl-settlement-score').innerText = `${finalScore} 分`;
-            document.getElementById('lbl-settlement-time').innerText = (starsCount >= 1) ? formatDurationMMSS(elapsedSeconds) : "--:--";
-            document.getElementById('lbl-settlement-best-time').innerText = formatDurationMMSS(bestTime);
+
+            // 答題率（百分比）
+            const accuracyValue = (typeof accuracy === 'number') ? accuracy : finalScore;
+            document.getElementById('lbl-settlement-accuracy').innerText = `${accuracyValue}%`;
+
+            // 獲得經驗值
+            const xpElem = document.getElementById('lbl-settlement-xp');
+            const xpValue = Number(gainedXp) || 0;
+            xpElem.innerText = (xpValue > 0) ? `+${xpValue} XP` : (starsCount >= 1 ? "+0 XP" : "+0 XP（需至少一星）");
+
+            // 獲得金幣
+            const coinElem = document.getElementById('lbl-settlement-coins');
+            if (coinElem) {
+                const coinValue = Number(gainedCoins) || 0;
+                coinElem.innerText = (coinValue > 0) ? `+${coinValue}` : (starsCount >= 1 ? "+0" : "+0（需至少一星）");
+            }
+
+            // 通關時間：至少一顆星才會記錄
+            document.getElementById('lbl-settlement-time').innerText = (starsCount >= 1) ? formatDurationCN(elapsedSeconds, '--') : "未記錄（需至少一星）";
+            document.getElementById('lbl-settlement-best-time').innerText = formatDurationCN(bestTime, '--');
+
+            // 全站最快
+            const globalElem = document.getElementById('lbl-settlement-global-best');
+            if (globalBest && globalBest.time > 0) {
+                const holder = globalBest.isMine ? '你' : globalBest.name;
+                const isNewRecord = (starsCount >= 1 && globalBest.isMine && Number(elapsedSeconds) > 0 && Number(elapsedSeconds) <= globalBest.time);
+                globalElem.innerText = `${formatDurationCN(globalBest.time)}（${holder}）${isNewRecord ? ' 🏆新紀錄！' : ''}`;
+            } else {
+                globalElem.innerText = '--';
+            }
 
             const titleElem = document.getElementById('lbl-settlement-title');
             const subElem = document.getElementById('lbl-settlement-subtitle');
@@ -4579,7 +4666,8 @@ function triggerBottomGrammarAction() {
                 window.currentUserData = null;
                 goToStep('step-welcome');
                 document.getElementById('lbl-username').innerText = "訪客";
-                document.getElementById('lbl-xp').innerText = "0";
+                document.getElementById('lbl-bolt-xp').innerText = "0";
+                document.getElementById('lbl-coins').innerText = "0";
             }
         });
 
@@ -4714,7 +4802,8 @@ function triggerBottomGrammarAction() {
             updateUserFlagIcon();
             document.getElementById('lbl-username').innerText = displayName;
             document.getElementById('lbl-streak-days').innerText = streakDays;
-            document.getElementById('lbl-xp').innerText = xp;
+            document.getElementById('lbl-bolt-xp').innerText = xp;
+            updateCoinDisplay();
             document.getElementById('lbl-user-level').innerText = currentConfig.level || "1A";
             
             const dashDays = document.getElementById('dash-streak-days');
@@ -4924,6 +5013,12 @@ document.getElementById('btn-google-login').onclick = async () => {
             }
         }
 
+        // 取得某使用者的累計學習秒數（相容舊的 focusHours 欄位）
+        function getFocusSecondsOf(userObj) {
+            if (!userObj) return 0;
+            return Number(userObj.focusSeconds || (userObj.focusHours ? userObj.focusHours * 3600 : 0)) || 0;
+        }
+
         async function loadLeaderboardData() {
             const container = document.getElementById('leaderboard-list-container');
             container.innerHTML = "<div style='text-align:center; color:#94a3b8; padding:20px 0;'>載入排行榜中...</div>";
@@ -4954,8 +5049,8 @@ document.getElementById('btn-google-login').onclick = async () => {
                             </div>
                         </div>
                         <div style="text-align: right; flex-shrink: 0;">
-                            <div style="font-weight: 800; color: var(--duo-gold); font-size: 0.92rem;"><i class="fa-solid fa-star"></i> ${data.xp || 0}</div>
-                            <div style="font-size: 0.75rem; color: var(--duo-fire-red); font-weight: bold;"><i class="fa-solid fa-fire"></i> ${data.streakDays || 0} 天</div>
+                            <div style="font-weight: 800; color: var(--duo-purple); font-size: 0.92rem;"><i class="fa-solid fa-bolt-lightning"></i> ${data.xp || 0}</div>
+                            <div style="font-size: 0.75rem; color: var(--duo-blue); font-weight: bold;"><i class="fa-solid fa-stopwatch"></i> ${formatFocusDurationText(getFocusSecondsOf(data))}</div>
                         </div>
                     `;
                     container.appendChild(row);
@@ -4980,6 +5075,7 @@ document.getElementById('btn-google-login').onclick = async () => {
                 displayName: window.currentUserData.displayName || "我",
                 xp: window.currentUserData.xp || 0,
                 streakDays: window.currentUserData.streakDays || 0,
+                focusSeconds: getFocusSecondsOf(window.currentUserData),
                 level: window.currentUserData.unlockedLevels ? window.currentUserData.unlockedLevels[0] : '1A',
                 isMe: true
             }];
@@ -4996,6 +5092,7 @@ document.getElementById('btn-google-login').onclick = async () => {
                                 displayName: d.displayName || "好友",
                                 xp: d.xp || 0,
                                 streakDays: d.streakDays || 0,
+                                focusSeconds: getFocusSecondsOf(d),
                                 level: d.unlockedLevels ? d.unlockedLevels[0] : '1A',
                                 isMe: false
                             });
@@ -5024,8 +5121,8 @@ document.getElementById('btn-google-login').onclick = async () => {
                         </div>
                         <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
                             <div style="text-align: right;">
-                                <div style="font-weight: 800; color: var(--duo-gold); font-size: 0.92rem;"><i class="fa-solid fa-star"></i> ${u.xp || 0}</div>
-                                <div style="font-size: 0.75rem; color: var(--duo-fire-red); font-weight: bold;"><i class="fa-solid fa-fire"></i> ${u.streakDays || 0} 天</div>
+                                <div style="font-weight: 800; color: var(--duo-purple); font-size: 0.92rem;"><i class="fa-solid fa-bolt-lightning"></i> ${u.xp || 0}</div>
+                                <div style="font-size: 0.75rem; color: var(--duo-blue); font-weight: bold;"><i class="fa-solid fa-stopwatch"></i> ${formatFocusDurationText(getFocusSecondsOf(u))}</div>
                             </div>
                             ${!u.isMe ? `<button onclick="removeFriend('${u.email}')" title="刪除好友" style="background:none; border:none; color:#9ca3af; cursor:pointer; padding:4px;"><i class="fa-solid fa-user-xmark"></i></button>` : ''}
                         </div>
@@ -5197,6 +5294,72 @@ document.getElementById('btn-google-login').onclick = async () => {
             stopChallengeTimer();
             await recordSessionFocusTime();
             goToStep('step-lesson');
+        }
+
+        /* ===== 經驗值 / 金幣規則（想調整數字，只要改這裡） ===== */
+        // 經驗值：第一次通過 / 重複刷題（第 1~3 次）/ 重複刷題超過 3 次（第 4 次起）
+        const XP_FIRST_PASS     = { practice: 15, entry: 30, timed: 55 };
+        const XP_REPEAT         = { practice: 5,  entry: 10, timed: 15 };
+        const XP_REPEAT_OVER_3  = { practice: 1,  entry: 2,  timed: 5 };
+        // 金幣：過關一 / 二 / 三顆星的獎勵（索引 = 星數）
+        const COIN_REWARD_BY_STARS = { practice: [0, 5, 10, 15], entry: [0, 10, 15, 20], timed: [0, 15, 20, 30] };
+        // 金幣：每次進入模式的花費
+        const COIN_ENTRY_COST   = { practice: 5, entry: 10, timed: 15 };
+        // 尚未有金幣紀錄的帳號起始金幣（設成 0 則新帳號需由後台發放才能進入關卡）
+        const STARTING_COINS = 100;
+
+        function calcPassXp(type, priorPassCount) {
+            const t = (XP_FIRST_PASS[type] !== undefined) ? type : 'practice';
+            if (priorPassCount <= 0) return XP_FIRST_PASS[t];
+            if (priorPassCount <= 3) return XP_REPEAT[t];
+            return XP_REPEAT_OVER_3[t];
+        }
+
+        function calcPassCoins(type, stars) {
+            const arr = COIN_REWARD_BY_STARS[type] || COIN_REWARD_BY_STARS.practice;
+            return arr[Math.max(0, Math.min(3, stars))] || 0;
+        }
+
+        function getUserCoins() {
+            const c = window.currentUserData ? window.currentUserData.coins : undefined;
+            return (typeof c === 'number' && isFinite(c)) ? c : STARTING_COINS;
+        }
+
+        function updateCoinDisplay() {
+            const coinText = window.currentUserData ? getUserCoins() : 0;
+            const el = document.getElementById('lbl-coins');
+            if (el) el.innerText = coinText;
+            const acctEl = document.getElementById('myaccount-coins');
+            if (acctEl) acctEl.innerText = coinText;
+        }
+
+        async function persistCoins() {
+            if (!currentUser || !window.currentUserData) return;
+            try {
+                await db.collection('users').doc(currentUser.uid).set({ coins: getUserCoins() }, { merge: true });
+            } catch (e) { console.error("更新金幣失敗:", e); }
+        }
+
+        async function addCoins(amount) {
+            if (!currentUser || !window.currentUserData) return;
+            window.currentUserData.coins = Math.max(0, getUserCoins() + amount);
+            updateCoinDisplay();
+            await persistCoins();
+        }
+
+        // 進入模式時扣金幣；金幣不足回傳 false（不進入）
+        function chargeEntryCoins(type) {
+            if (!currentUser || !window.currentUserData) return true;
+            const cost = COIN_ENTRY_COST[type] || 0;
+            const have = getUserCoins();
+            if (have < cost) {
+                alert(`金幣不足！進入此模式需要 ${cost} 枚金幣，你目前有 ${have} 枚。\n通關其他關卡即可獲得金幣喔！`);
+                return false;
+            }
+            window.currentUserData.coins = have - cost;
+            updateCoinDisplay();
+            persistCoins();   // 不等待雲端寫入，避免延遲進入關卡
+            return true;
         }
 
         async function addXP(amount) {
@@ -5508,6 +5671,11 @@ document.getElementById('btn-google-login').onclick = async () => {
             const finalScore = Math.min(100, Math.round(passedSubQuestions.size * pointsPerQuestion));
             const starInfo = calculateStars(finalScore);
 
+            // 答題率 = 答對題數 ÷ 總題數
+            const accuracyPercent = (totalChallengeQuestions > 0)
+                ? Math.round(Math.min(passedSubQuestions.size, totalChallengeQuestions) / totalChallengeQuestions * 100)
+                : finalScore;
+
             let elapsedSeconds = 0;
             if (starInfo.stars >= 1) {
                 elapsedSeconds = await recordSessionFocusTime();
@@ -5529,7 +5697,6 @@ document.getElementById('btn-google-login').onclick = async () => {
             if (isPassedStar && !completedList.includes(lessonKey)) {
                 completedList.push(lessonKey);
                 window.currentUserData.completedLessons = completedList;
-                await addXP(100);
                 if (currentUser) {
                     try {
                         await db.collection("users").doc(currentUser.uid).set({ completedLessons: completedList }, { merge: true });
@@ -5539,11 +5706,28 @@ document.getElementById('btn-google-login').onclick = async () => {
                 }
             }
 
+            // 依「挑戰模式」與「通關次數」發放經驗值，並依星數發放金幣
+            let gainedXp = 0;
+            let gainedCoins = 0;
+            if (isPassedStar && currentUser && window.currentUserData) {
+                gainedXp = calcPassXp(activeChallengeType, result.priorPassCount);
+                gainedCoins = calcPassCoins(activeChallengeType, result.starInfo.stars);
+                if (gainedXp > 0) await addXP(gainedXp);
+                if (gainedCoins > 0) await addCoins(gainedCoins);
+            }
+
+            // 全站最快時間（成績已先寫入雲端，所以本次若破紀錄也會被查到）
+            const globalBest = await fetchGlobalBestTime(getRecordKey(currentConfig.lesson, currentConfig.mode, activeChallengeType));
+
             launchSettlementModal({
                 finalScore: finalScore,
                 starInfo: result.starInfo,
                 elapsedSeconds: elapsedSeconds,
-                bestTime: result.bestTime
+                bestTime: result.bestTime,
+                accuracy: accuracyPercent,
+                gainedXp: gainedXp,
+                gainedCoins: gainedCoins,
+                globalBest: globalBest
             });
         }
 
