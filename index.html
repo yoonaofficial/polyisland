@@ -1528,8 +1528,20 @@
         }
         .wc-layout #area-word-choice-type { width: 100% !important; max-width: none !important; margin: 0 !important; }
         .wc-layout #input-word-choice-typed { width: 100%; max-width: none; height: 50px; margin: 0 0 8px 0; box-sizing: border-box; }
-        .wc-layout #btn-submit-word-choice-typed { margin: 0 !important; height: 48px; padding: 0 !important; }
+
         .wc-layout .result-box { margin-top: 10px; }
+        .wc-layout .wc-area, .wc-layout .wc-zone { position: relative; }
+        /* 挑戰模式（打字作答）：打字框 / 辨識框 同一個位置，下面是「檢查答案」→「下一題」，與字塊重組挑戰相同 */
+        .wc-layout.wc-typed .wc-instruction { display: none; }
+        .wc-layout.wc-typed .wc-zone { height: 76px; max-width: none; margin: 0; }
+        .wc-layout.wc-typed #area-word-choice-type { position: absolute; inset: 0; margin: 0 !important; }
+        .wc-layout.wc-typed #input-word-choice-typed {
+            width: 100%; max-width: none; height: 100%; margin: 0; padding: 0 14px; box-sizing: border-box; font-size: 1.2rem; border-radius: 14px;
+        }
+        .wc-layout.wc-typed .wc-area .result-box { position: absolute; top: 0; left: 0; right: 0; height: 76px; margin: 0; z-index: 5; }
+        .wc-layout .wc-area.is-answered #area-word-choice-type { visibility: hidden; }
+        /* 字塊重組與單字選擇（挑戰）題目卡高度一致，下方的打字框、按鈕才會在同一個位置 */
+        .blk-layout .sl-card, .wc-layout.wc-typed .sl-card { min-height: 164px; }
         .wc-layout #lbl-word-choice-sub { margin: 0; min-height: 0; line-height: 1.5; font-size: 1.2rem; font-weight: 800; color: #475569; }
 
         /* ===================== 統一版面（所有作答畫面共用）=====================
@@ -2142,6 +2154,21 @@
             <button class="btn-3d btn-3d-primary" onclick="closeGrammarCompleteModal()" style="width: 100%; padding: 12px; font-size: 1.05rem;">
                 <i class="fa-solid fa-arrow-right"></i> 返回關卡選單
             </button>
+        </div>
+    </div>
+
+    <!-- 進入模式前：扣金幣確認視窗 -->
+    <div id="modal-coin-confirm" class="custom-modal">
+        <div class="custom-modal-card" style="padding: 26px 20px;">
+            <div style="font-size: 2.6rem; color: var(--duo-gold); margin-bottom: 4px;"><i class="fa-solid fa-circle-dollar-to-slot"></i></div>
+            <h3 id="lbl-coin-confirm-title" style="margin: 0 0 4px 0; font-size: 1.2rem; color: #1e293b;">進入練習模式</h3>
+            <p id="lbl-coin-confirm-cost" style="margin: 4px 0 6px 0; font-size: 1.9rem; font-weight: 900; color: var(--duo-gold);">-5 金幣</p>
+            <p id="lbl-coin-confirm-detail" style="margin: 0 0 18px 0; font-size: 0.9rem; font-weight: bold; color: #64748b; line-height: 1.6;"></p>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <button class="btn-3d btn-3d-primary" id="btn-coin-confirm-ok" onclick="confirmEntryPayment()" style="padding: 12px; font-size: 1.05rem;">確定進入</button>
+                <button class="btn-3d btn-3d-blue" id="btn-coin-confirm-tasks" onclick="openTasksFromCoinConfirm()" style="padding: 12px; font-size: 1.05rem; display: none;">去賺金幣</button>
+                <button class="btn-3d btn-3d-secondary" onclick="cancelEntryPayment()" style="padding: 12px; font-size: 1.05rem;">取消</button>
+            </div>
         </div>
     </div>
 
@@ -2862,20 +2889,20 @@
 
                     <div class="wc-instruction" id="lbl-word-choice-instruction"></div>
 
-                    <div class="wc-zone">
-                        <div class="vocab-choice-list" id="container-word-choices"></div>
-                        <div id="area-word-choice-type" style="display: none;">
-                            <input type="text" id="input-word-choice-typed" class="vocab-input" placeholder="輸入答案..." autocomplete="off" autocorrect="off" autocapitalize="none">
-                            <button class="btn-confirm" id="btn-submit-word-choice-typed" onclick="submitWordChoiceTypedAnswer()">
-                                <i class="fa-solid fa-check"></i> 送出答案
-                            </button>
+                    <div class="wc-area">
+                        <div class="wc-zone">
+                            <div class="vocab-choice-list" id="container-word-choices"></div>
+                            <div id="area-word-choice-type" style="display: none;">
+                                <input type="text" id="input-word-choice-typed" class="vocab-input" placeholder="輸入答案..." autocomplete="off" autocorrect="off" autocapitalize="none">
+                            </div>
                         </div>
+                        <div class="result-box is-empty"><div class="score-badge" id="lbl-word-choice-score">判定結果：--</div></div>
                     </div>
 
-                    <div class="result-box is-empty"><div class="score-badge" id="lbl-word-choice-score">判定結果：--</div></div>
-
                     <div class="act-row">
-                        <div class="act-main"></div>
+                        <div class="act-main">
+                            <button class="btn-confirm" id="btn-submit-word-choice-typed" onclick="submitWordChoiceTypedAnswer()" style="display: none;"><i class="fa-solid fa-check"></i> 檢查答案</button>
+                        </div>
                         <div class="act-next">
                             <button class="btn-nav-next btn-word-choice-next" id="btn-word-choice-next" onclick="nextWordQuestion()">下一題 <i class="fa-solid fa-arrow-right"></i></button>
                             <button class="btn-finish-challenge" id="btn-finish-word-choice" onclick="finishCurrentChallenge()"><i class="fa-solid fa-trophy"></i> 完成結算</button>
@@ -4718,7 +4745,10 @@ async function verifyAndSyncUser(user, isInteractive = false) {
                 activeChallengeType = 'practice';
                 // 字母臨摹有星級獎勵，視為練習模式扣金幣；語法觀念沒有星級也不扣
                 lastEntryCoinCost = 0;
-                if (mode === 'trace' && !chargeEntryCoins('practice')) return;
+                if (mode === 'trace') {
+                    requestEntryPayment('practice', () => selectLessonAndMode(lesson, mode));
+                    return;
+                }
                 selectLessonAndMode(lesson, mode);
                 return;
             }
@@ -4764,12 +4794,14 @@ async function verifyAndSyncUser(user, isInteractive = false) {
         }
 
         function confirmLaunchMode(type) {
-            if (!chargeEntryCoins(type)) return;   // 金幣不足：停留在模式選擇視窗
-            closeModal('modal-select-mode-type');
-            activeChallengeType = type;
-            if (pendingLesson && pendingMode) {
-                selectLessonAndMode(pendingLesson, pendingMode);
-            }
+            // 先跳出扣金幣確認視窗，玩家按「確定進入」後才正式扣款並進入
+            requestEntryPayment(type, () => {
+                closeModal('modal-select-mode-type');
+                activeChallengeType = type;
+                if (pendingLesson && pendingMode) {
+                    selectLessonAndMode(pendingLesson, pendingMode);
+                }
+            });
         }
 
         async function saveChallengeScoreRecord(finalScore, elapsedSeconds = null) {
@@ -5878,6 +5910,49 @@ document.getElementById('btn-google-login').onclick = async () => {
             await persistCoins();
         }
 
+        // 進入模式前先跳出確認視窗：玩家按「確定進入」才扣金幣並正式進入
+        let pendingEntryPayment = null;
+        const ENTRY_MODE_NAMES = { practice: '練習模式', entry: '入門模式', timed: '挑戰模式' };
+
+        function requestEntryPayment(type, onProceed) {
+            if (!currentUser || !window.currentUserData) { onProceed(); return; }
+            const cost = COIN_ENTRY_COST[type] || 0;
+            if (cost <= 0) { onProceed(); return; }
+
+            const have = getUserCoins();
+            const enough = have >= cost;
+            pendingEntryPayment = { type: type, onProceed: onProceed };
+
+            document.getElementById('lbl-coin-confirm-title').innerText = `進入${ENTRY_MODE_NAMES[type] || '關卡'}`;
+            document.getElementById('lbl-coin-confirm-cost').innerText = `-${cost} 金幣`;
+            document.getElementById('lbl-coin-confirm-detail').innerText = enough
+                ? `目前持有 ${have} 金幣，進入後剩餘 ${have - cost} 金幣`
+                : `目前只有 ${have} 金幣，還差 ${cost - have} 金幣\n完成每日任務或關卡任務就能賺金幣！`;
+            document.getElementById('lbl-coin-confirm-detail').style.whiteSpace = 'pre-line';
+            document.getElementById('btn-coin-confirm-ok').style.display = enough ? 'block' : 'none';
+            document.getElementById('btn-coin-confirm-tasks').style.display = enough ? 'none' : 'block';
+            openModal('modal-coin-confirm');
+        }
+
+        function confirmEntryPayment() {
+            const pend = pendingEntryPayment;
+            if (!pend) return;
+            pendingEntryPayment = null;   // 先清掉，避免連點重複扣款
+            closeModal('modal-coin-confirm');
+            if (!chargeEntryCoins(pend.type)) return;   // 再確認一次餘額並正式扣款
+            pend.onProceed();
+        }
+
+        function cancelEntryPayment() {
+            pendingEntryPayment = null;
+            closeModal('modal-coin-confirm');
+        }
+
+        function openTasksFromCoinConfirm() {
+            cancelEntryPayment();
+            openDailyTasksModal();
+        }
+
         // 進入模式時扣金幣；金幣不足回傳 false（不進入）
         function chargeEntryCoins(type) {
             if (!currentUser || !window.currentUserData) return true;
@@ -5891,7 +5966,6 @@ document.getElementById('btn-google-login').onclick = async () => {
             lastEntryCoinCost = cost;
             updateCoinDisplay();
             persistCoins();   // 不等待雲端寫入，避免延遲進入關卡
-            if (cost > 0) showCoinToast(`🪙 進入模式 -${cost} 金幣（剩餘 ${getUserCoins()}）`);
             return true;
         }
 
@@ -7617,6 +7691,9 @@ document.getElementById('btn-google-login').onclick = async () => {
                     audioPlayerBtn.style.pointerEvents = 'auto';
                 }
                 
+                const wcPage = document.getElementById('step-quiz-word-choice');
+                if (wcPage) wcPage.classList.toggle('wc-typed', activeChallengeType === 'timed');   // 挑戰模式用打字作答版面
+
                 if (activeChallengeType === 'timed') {
                     if (choicesContainer) choicesContainer.style.display = 'none';
                     if (typeArea) typeArea.style.display = 'block';
@@ -7631,12 +7708,13 @@ document.getElementById('btn-google-login').onclick = async () => {
                         };
                         setTimeout(() => typeInput.focus(), 80);
                     }
-                    if (typeSubmitBtn) typeSubmitBtn.disabled = false;
-                    document.getElementById('lbl-word-choice-instruction').innerText = "輸入答案後，按「送出答案」";
+                    if (typeSubmitBtn) { typeSubmitBtn.disabled = false; typeSubmitBtn.style.display = 'flex'; }
+                    document.getElementById('lbl-word-choice-instruction').innerText = "輸入答案後，按「檢查答案」";
                     document.getElementById('lbl-word-choice-score').innerText = "判定結果：--";
                 } else {
                     if (choicesContainer) choicesContainer.style.display = 'flex';
                     if (typeArea) typeArea.style.display = 'none';
+                    if (typeSubmitBtn) typeSubmitBtn.style.display = 'none';
                     document.getElementById('lbl-word-choice-instruction').innerText = "選出正確的選項";
                     document.getElementById('lbl-word-choice-score').innerText = "判定結果：--";
                 }
@@ -7761,10 +7839,11 @@ document.getElementById('btn-google-login').onclick = async () => {
             const inputElem = document.getElementById('input-word-choice-typed');
             const val = inputElem ? inputElem.value.trim() : "";
             if (!val) {
-                alert("請於輸入框內鍵入答案！");
+                showCoinToast("請先輸入答案");
+                if (inputElem) inputElem.focus();
                 return;
             }
-            if (inputElem) inputElem.disabled = true;
+            if (inputElem) { inputElem.disabled = true; inputElem.blur(); }
             const typeSubmitBtn = document.getElementById('btn-submit-word-choice-typed');
             if (typeSubmitBtn) typeSubmitBtn.disabled = true;
 
@@ -9383,6 +9462,8 @@ function displayQuestion() {
                 ansRow.classList.toggle('is-answered', answered);
                 if (rec) ansRow.classList.toggle('is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
             }
+            const wcArea = root.querySelector('.wc-area');
+            if (wcArea) wcArea.classList.toggle('is-answered', answered);
             const actRow = root.querySelector('.act-row');
             if (actRow) actRow.classList.toggle('is-answered', answered);
             const card = root.querySelector('.sl-card');
