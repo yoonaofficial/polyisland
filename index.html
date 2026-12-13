@@ -1364,7 +1364,7 @@
            顯示或隱藏時畫面不會跳動、也不用上下捲動。 */
         .shadow-layout .sl-card {
             position: relative; background: #ffffff; border: 2px solid #e2e8f0; border-radius: 20px;
-            box-shadow: 0 3px 0 #e2e8f0; padding: 32px 14px 8px 14px; margin: 0 0 8px 0;
+            box-shadow: 0 3px 0 #e2e8f0; padding: 42px 14px 8px 14px; margin: 0 0 8px 0;
             display: flex; flex-direction: column; align-items: center; box-sizing: border-box;
         }
         .shadow-layout .sl-progress-chip {
@@ -1392,7 +1392,7 @@
             margin: 0; min-height: 0; line-height: 1.5; font-size: 1.15rem; font-weight: 800; color: #0284c7; letter-spacing: 0.02em;
         }
         .shadow-layout .sl-slot-trans {
-            width: 100%; height: 46px; overflow: hidden; margin-top: 6px; padding-top: 6px; border-top: 1.5px dashed #e2e8f0;
+            width: 100%; height: 54px; overflow: hidden; margin-top: 6px; padding-top: 6px; border-top: 1.5px dashed #e2e8f0;
             display: flex; flex-direction: column; align-items: center; justify-content: center; box-sizing: content-box;
         }
         .shadow-layout .sl-slot-trans.sl-word { height: 40px; }
@@ -1441,9 +1441,9 @@
             display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; max-width: 360px;
             height: 44px; margin: 4px auto 6px auto;
         }
-        .shadow-layout .btn-answer-mode-toggle { height: 36px; padding: 0 14px; font-size: 0.8rem; }
+
         /* 打字作答：「改用語音作答」在左，「送出答案」在右，同一排 */
-        body[data-answer-mode="type"] .shadow-layout .btn-answer-mode-toggle { flex: 1; height: 44px; border-radius: 14px; font-size: 0.9rem; }
+
         .shadow-layout .answer-submit-btn {
             display: none; flex: 1.3; width: auto; height: 44px; margin: 0 !important; padding: 0 12px !important;
             font-size: 0.95rem !important; align-items: center; justify-content: center; gap: 6px;
@@ -1482,6 +1482,14 @@
         .shadow-layout .sl-step-side .btn-finish-challenge:active { transform: translateY(2px); border-bottom-width: 2px; }
         @keyframes slPopIn { from { transform: scale(0.92); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 
+        /* 內容放得下就置中，放不下就從頂端開始排（用 auto margin，才能被自動縮小字體偵測到） */
+        .shadow-layout .sl-slot-target { align-items: flex-start; }
+        .shadow-layout .sl-slot-target > *, .shadow-layout .sl-slot-sub > *, .shadow-layout .sl-slot-trans > *, .shadow-layout .chat-slot > * { margin-top: auto; margin-bottom: auto; }
+        .shadow-layout .sl-slot-sub { align-items: flex-start; }
+        .shadow-layout .sl-slot-trans { justify-content: flex-start; }
+        .shadow-layout .chat-slot { align-items: flex-start; }
+        .shadow-layout .sl-slot-target > .target-text, .shadow-layout .sl-slot-trans > .translation-text { margin-top: auto; margin-bottom: auto; }
+
         /* 乾淨畫面：沒有用到的東西不顯示（位置仍保留，不會跳動） */
         .shadow-layout .sl-cell .btn-mic-reset { visibility: hidden; }                       /* 重置鈕：只在錄音中或麥克風異常時出現 */
         .shadow-layout .sl-dock.is-recording .btn-mic-reset,
@@ -1490,7 +1498,7 @@
         .shadow-layout .sl-slot-trans.is-empty { border-top-color: transparent; }             /* 沒有中文或提示時不顯示分隔線 */
 
         /* ===== 對話挑戰：固定版面 ===== */
-        .chat-layout .chat-card { padding: 32px 10px 8px 10px; align-items: stretch; }
+        .chat-layout .chat-card { padding: 34px 10px 8px 10px; align-items: stretch; }
         .chat-layout .chat-instruction {
             position: absolute; top: 9px; left: 14px; right: 112px; text-align: left; font-size: 0.82rem; font-weight: 800;
             color: var(--duo-blue); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -1523,6 +1531,101 @@
         .wc-layout #btn-submit-word-choice-typed { margin: 0 !important; height: 48px; padding: 0 !important; }
         .wc-layout .result-box { margin-top: 10px; }
         .wc-layout #lbl-word-choice-sub { margin: 0; min-height: 0; line-height: 1.5; font-size: 1.2rem; font-weight: 800; color: #475569; }
+
+        /* ===================== 統一版面（所有作答畫面共用）=====================
+           題目卡：語音播放(左上，只有圖示)｜題數(右上)｜放大鏡看中文(右下)
+           答題框：文字輸入框 / 語音輸入框 / 辨識結果 / 判定結果 全部在「同一個位置」
+           按鈕列：[切換圖示][比對答案 或 送出答案]，作答後整排換成「下一題」 */
+        .shadow-layout .sl-listen-btn {
+            position: absolute; top: 7px; left: 10px; width: 32px; height: 32px; padding: 0; border: none; border-radius: 50%;
+            background: var(--duo-blue); color: #ffffff; font-size: 0.95rem; box-shadow: 0 2px 0 #1899d6; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; z-index: 2;
+        }
+        .shadow-layout .sl-listen-btn:active { transform: translateY(2px); box-shadow: none; }
+        .shadow-layout .sl-peek-btn {
+            display: none; position: absolute; right: 8px; bottom: 6px; width: 28px; height: 28px; padding: 0; border: none; border-radius: 50%;
+            background: #f1f5f9; color: #94a3b8; font-size: 0.85rem; cursor: pointer; align-items: center; justify-content: center; z-index: 2;
+        }
+        .shadow-layout .sl-card.peek-mode .sl-peek-btn { display: flex; }
+        .shadow-layout .sl-card.peek-open .sl-peek-btn { background: #e0f2fe; color: var(--duo-blue); }
+        /* 練習 / 入門：中文答案預設隱藏，按放大鏡才顯示 */
+        .shadow-layout .sl-card.peek-mode:not(.peek-open) .translation-text { visibility: hidden; }
+        .shadow-layout .sl-card.peek-mode:not(.peek-open) .sl-slot-trans { border-top-color: transparent; }
+        /* 放大鏡打開後，由「中文」取代「提示」顯示（同一格放不下兩者） */
+        .shadow-layout .sl-card.peek-open .sl-slot-trans .hint-text { display: none !important; }
+        /* 答題後，答題框內的「？」消失 */
+        .shadow-layout .sl-card.is-answered .sl-slot-target::before { content: none; }
+
+        .shadow-layout .ans-row { position: relative; height: 76px; }
+        .shadow-layout .ans-row > .answer-typing-box { position: absolute; inset: 0; margin: 0; z-index: 1; }
+        .shadow-layout .ans-row .answer-typing-input {
+            flex: 1; width: 100%; max-width: none; height: 100%; margin: 0; padding: 0 14px; box-sizing: border-box; font-size: 1.2rem; border-radius: 14px;
+        }
+        .shadow-layout .voice-hint-box {
+            position: absolute; inset: 0; display: none; align-items: center; padding: 0 84px 0 16px; box-sizing: border-box;
+            background: #ffffff; border: 2px dashed #cbd5e1; border-radius: 14px; color: #94a3b8; font-size: 0.95rem; font-weight: 800; z-index: 1;
+        }
+        body[data-answer-mode="voice"] .shadow-layout .ans-row.result-empty .voice-hint-box { display: flex; }
+        .shadow-layout .ans-row > .result-box { position: absolute; inset: 0; height: auto; z-index: 3; }
+        .shadow-layout .ans-row:not(.is-answered) > .result-box { padding-right: 84px; }
+        .shadow-layout .ans-row.is-answered > .result-box > div:first-child { -webkit-line-clamp: 2; }
+        .shadow-layout .ans-row.is-answered .answer-typing-box { visibility: hidden; }
+
+        .shadow-layout .ans-mic { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; z-index: 6; }
+        .shadow-layout .ans-mic .sl-btn { max-width: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+        .shadow-layout .ans-mic .sl-btn.btn-record { width: 56px; height: 56px; background: var(--duo-red); box-shadow: 0 4px 0 #ea2b2b; }
+        .shadow-layout .ans-mic .sl-btn.btn-record i { font-size: 1.35rem; }
+        .shadow-layout .ans-mic .sl-btn.btn-mic-reset { width: 36px; height: 36px; background: var(--duo-orange); box-shadow: 0 3px 0 #d97706; visibility: hidden; }
+        .shadow-layout .ans-mic .sl-btn.btn-mic-reset i { font-size: 0.95rem; }
+        .shadow-layout .ans-row.is-recording .btn-mic-reset,
+        .shadow-layout .ans-row.is-mic-trouble .btn-mic-reset { visibility: visible; }
+        .shadow-layout .ans-row.is-answered .ans-mic { visibility: hidden; pointer-events: none; }
+        .shadow-layout .sl-ic-live { display: none; }
+        .shadow-layout .btn-record.recording .sl-ic-idle { display: none; }
+        .shadow-layout .btn-record.recording .sl-ic-live { display: inline; }
+
+        .shadow-layout .act-row { position: relative; display: flex; align-items: stretch; gap: 8px; height: 54px; margin-top: 8px; }
+        .shadow-layout .act-toggle {
+            flex: 0 0 54px; width: 54px; height: 54px; padding: 0; border-radius: 14px; font-size: 1.15rem; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; background: #f1f5f9; color: #475569;
+            border: 2px solid #e2e8f0; border-bottom-width: 4px;
+        }
+        .shadow-layout .act-toggle:active { transform: translateY(2px); border-bottom-width: 2px; }
+        .shadow-layout .act-toggle .lbl-answer-mode-toggle { display: none; }
+        .shadow-layout .act-main { position: relative; flex: 1; min-width: 0; }
+        .shadow-layout .act-main .btn-confirm {
+            position: absolute; inset: 0; width: 100%; height: 100%; margin: 0 !important; padding: 0 8px !important; font-size: 1rem !important;
+            align-items: center; justify-content: center; gap: 6px;
+        }
+        .shadow-layout .act-main .answer-submit-btn { display: none; }
+        .shadow-layout .act-next { position: absolute; inset: 0; pointer-events: none; }
+        .shadow-layout .act-next .btn-nav-next,
+        .shadow-layout .act-next .btn-finish-challenge {
+            position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0 8px; pointer-events: auto;
+            border: none; border-radius: 14px; color: #ffffff; font-size: 1.05rem; font-weight: 900; cursor: pointer; animation: slPopIn 0.18s ease-out;
+        }
+        .shadow-layout .act-next .btn-nav-next { background: var(--duo-blue); border-bottom: 4px solid var(--duo-blue-shadow); display: none; }
+        .shadow-layout .act-next .btn-finish-challenge { background: #f59e0b; border-bottom: 4px solid #d97706; box-shadow: none; }
+        .shadow-layout .act-next .btn-nav-next:active,
+        .shadow-layout .act-next .btn-finish-challenge:active { transform: translateY(2px); border-bottom-width: 2px; }
+        .shadow-layout .act-row.is-answered .act-toggle,
+        .shadow-layout .act-row.is-answered .act-main { visibility: hidden; }
+
+        /* ===== 字塊重組 ===== */
+        .blk-layout .sl-slot-target.sl-blk { height: 36px; }
+        .blk-layout .blk-instruction { margin: 0; font-size: 1.05rem; font-weight: 800; color: #0284c7; text-align: center; }
+        .blk-layout .blk-stage { position: relative; height: 180px; }
+        .blk-layout .blk-stage.compact { height: 76px; }
+        .blk-layout #area-block-click-mode { position: absolute; top: 0; left: 0; right: 0; }
+        .blk-layout #zone-answer {
+            height: 76px; min-height: 0; margin: 0 0 8px 0; padding: 6px; box-sizing: border-box; overflow-y: auto; align-content: center;
+            background: #ffffff; border: 2px solid #e2e8f0; border-radius: 14px;
+        }
+        .blk-layout #zone-options { height: 96px; min-height: 0; margin: 0; padding: 6px; box-sizing: border-box; overflow-y: auto; align-content: flex-start; }
+        .blk-layout .block-chip { padding: 6px 12px; font-size: 1rem; }
+        .blk-layout #area-block-type-mode { position: absolute; top: 0; left: 0; right: 0; height: 76px; }
+        .blk-layout #input-block-typed { width: 100%; max-width: none; height: 76px; margin: 0; padding: 0 14px; box-sizing: border-box; font-size: 1.2rem; border-radius: 14px; }
+        .blk-layout .blk-stage > .result-box { position: absolute; top: 0; left: 0; right: 0; height: 76px; z-index: 5; }
         @keyframes pulse { 0%{transform: scale(1);} 50%{transform: scale(1.08);} 100%{transform: scale(1);} }
 
         .btn-mic-reset {
@@ -2419,8 +2522,9 @@
                         <div class="timer-progress-bar" id="bar-progress-shadow"></div>
                     </div>
 
-                    <!-- 題目卡：句子 / 中文 / 提示 各有固定位置 -->
-                    <div class="sl-card">
+                    <!-- 題目卡 -->
+                    <div class="sl-card" data-peek="1">
+                        <button class="sl-listen-btn btn-listen" id="btn-play-audio" onclick="playAudio()" title="聽發音"><i class="fa-solid fa-volume-high"></i></button>
                         <span class="sl-progress-chip" id="lbl-shadow-progress">0 / 0</span>
                         <div class="sl-slot-target">
                             <div class="target-text" id="lbl-target-text">載入中...</div>
@@ -2429,46 +2533,33 @@
                             <div class="translation-text" id="lbl-translation"></div>
                             <div id="lbl-hint" class="hint-text" style="display: none;"></div>
                         </div>
+                        <button type="button" class="sl-peek-btn" onclick="togglePeek(this)" title="看中文"><i class="fa-solid fa-magnifying-glass"></i></button>
                     </div>
 
-                    <!-- 操作列：聽範例 / 錄音 / 重置（打字作答時輸入框佔用後兩格） -->
-                    <div class="sl-dock" id="controls-shadow">
-                        <div class="sl-cell">
-                            <button class="sl-btn btn-listen" id="btn-play-audio" onclick="playAudio()"><i class="fa-solid fa-volume-high"></i><span>聽範例</span></button>
-                        </div>
-                        <div class="sl-cell">
-                            <button class="sl-btn btn-record" id="btn-start-record" onclick="toggleRecording()"><i class="fa-solid fa-microphone"></i><span class="sl-cap-idle">錄音</span><span class="sl-cap-live">錄音中…</span></button>
-                        </div>
-                        <div class="sl-cell">
-                            <button class="sl-btn btn-mic-reset" id="btn-reset-shadow" onclick="forceResetMicrophoneSession()" title="麥克風無聲音？點此重置"><i class="fa-solid fa-rotate"></i><span>重置</span></button>
-                        </div>
+                    <!-- 答題框：文字輸入框 / 語音輸入框 / 辨識結果 都在同一個位置 -->
+                    <div class="ans-row result-empty" id="ans-row-shadow">
                         <div class="answer-typing-box" id="answer-typing-box-shadow">
                             <input type="text" id="input-answer-typed-shadow" class="vocab-input answer-typing-input" placeholder="輸入答案..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" onkeydown="if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submitTypedAnswer(); }">
                         </div>
-                    </div>
-                    <!-- 作答方式切換：「改用語音作答」與「送出答案」同一排 -->
-                    <div class="answer-mode-wrap" id="answer-mode-wrap-shadow">
-                        <button type="button" class="btn-answer-mode-toggle" onclick="toggleAnswerMode()">
-                            <i class="fa-solid fa-keyboard"></i> <span class="lbl-answer-mode-toggle">改用打字作答</span>
-                        </button>
-                        <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>
-                    </div>
-
-                    <div class="result-box is-empty">
-                        <div><span class="rl-label">辨識結果：</span><span id="lbl-recognized-text" style="font-weight: bold; color: #374151;">-</span></div>
-                        <div class="score-badge" id="lbl-score">判定結果：--</div>
-                    </div>
-
-                    <div class="sl-step-row">
-                        <div class="sl-step-main">
-                            <button class="btn-confirm" id="btn-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;">
-                                <i class="fa-solid fa-magnifying-glass"></i> 比對答案
-                            </button>
-                            <button class="btn-confirm" id="btn-reveal-shadow-answer" onclick="revealShadowAnswer()" style="display:none; background:#f59e0b !important; border-bottom-color:#d97706 !important;">
-                                <i class="fa-solid fa-eye"></i> 顯示正確答案與翻譯
-                            </button>
+                        <div class="voice-hint-box">點右邊的 <i class="fa-solid fa-microphone" style="margin: 0 4px;"></i> 開始說話</div>
+                        <div class="result-box is-empty">
+                            <div><span class="rl-label">辨識結果：</span><span id="lbl-recognized-text" style="font-weight: bold; color: #374151;">-</span></div>
+                            <div class="score-badge" id="lbl-score">判定結果：--</div>
                         </div>
-                        <div class="sl-step-side">
+                        <div class="ans-mic">
+                            <button class="sl-btn btn-mic-reset" id="btn-reset-shadow" onclick="forceResetMicrophoneSession()" title="麥克風無聲音？點此重置"><i class="fa-solid fa-rotate"></i></button>
+                            <button class="sl-btn btn-record" id="btn-start-record" onclick="toggleRecording()" title="錄音"><i class="fa-solid fa-microphone sl-ic-idle"></i><i class="fa-solid fa-stop sl-ic-live"></i></button>
+                        </div>
+                    </div>
+
+                    <!-- 按鈕列：[切換圖示][比對答案 / 送出答案]；作答後整排換成「下一題」 -->
+                    <div class="act-row">
+                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleAnswerMode()" title="改用打字作答"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
+                        <div class="act-main">
+                            <button class="btn-confirm" id="btn-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;"><i class="fa-solid fa-check"></i> 比對答案</button>
+                            <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>
+                        </div>
+                        <div class="act-next">
                             <button class="btn-nav-next" id="btn-next" onclick="nextQuestion()">下一題 <i class="fa-solid fa-arrow-right"></i></button>
                             <button class="btn-finish-challenge" id="btn-finish-shadow" onclick="finishCurrentChallenge()"><i class="fa-solid fa-trophy"></i> 完成結算</button>
                         </div>
@@ -2493,7 +2584,7 @@
                         <div class="timer-progress-bar" id="bar-progress-chat"></div>
                     </div>
 
-                    <!-- 對話卡：角色提示 / 題數 / 兩個固定大小的對話框 -->
+                    <!-- 對話卡：語音播放鍵直接在對話框內 -->
                     <div class="sl-card chat-card">
                         <span class="chat-instruction" id="lbl-chat-instruction-top">角色 A：說出提問句子</span>
                         <span class="sl-progress-chip" id="lbl-chat-progress">0 / 0</span>
@@ -2505,7 +2596,7 @@
                                     </div>
                                     <div class="chat-msg-bubble bubble-a" id="bubble-chat-a" onclick="handleBubbleAClick()">
                                         <span id="lbl-chat-bubble-a-text">...</span>
-                                        <button class="chat-bubble-play-btn" id="btn-bubble-play-a" onclick="playSpeakerAAudio(event)" title="播放提問發音" style="display:none;">
+                                        <button class="chat-bubble-play-btn" id="btn-bubble-play-a" onclick="playSpeakerAAudio(event)" title="播放發音" style="display:none;">
                                             <i class="fa-solid fa-play"></i>
                                         </button>
                                     </div>
@@ -2515,7 +2606,7 @@
                                 <div class="chat-bubble-row bubble-row-right" id="row-chat-bubble-b" style="display: none;">
                                     <div class="chat-msg-bubble bubble-b" id="bubble-chat-b" onclick="handleBubbleBClick()">
                                         <span id="lbl-chat-bubble-b-text">...</span>
-                                        <button class="chat-bubble-play-btn" id="btn-bubble-play-b" onclick="playSpeakerBAudio(event)" title="播放回答發音">
+                                        <button class="chat-bubble-play-btn" id="btn-bubble-play-b" onclick="playSpeakerBAudio(event)" title="播放發音">
                                             <i class="fa-solid fa-play"></i>
                                         </button>
                                     </div>
@@ -2533,41 +2624,30 @@
                         <div id="lbl-chat-a-hint-text">...</div>
                     </div>
 
-                    <!-- 操作列：聽範例 / 錄音 / 重置（打字作答時輸入框佔用後兩格） -->
-                    <div class="sl-dock" id="controls-chat">
-                        <div class="sl-cell">
-                            <button class="sl-btn btn-listen" id="btn-chat-play-audio" onclick="playChatTargetAudio()"><i class="fa-solid fa-volume-high"></i><span>聽範例</span></button>
-                        </div>
-                        <div class="sl-cell">
-                            <button class="sl-btn btn-record" id="btn-chat-start-record" onclick="toggleRecording()"><i class="fa-solid fa-microphone"></i><span class="sl-cap-idle">錄音</span><span class="sl-cap-live">錄音中…</span></button>
-                        </div>
-                        <div class="sl-cell">
-                            <button class="sl-btn btn-mic-reset" id="btn-reset-chat" onclick="forceResetMicrophoneSession()" title="麥克風無聲音？點此重置"><i class="fa-solid fa-rotate"></i><span>重置</span></button>
-                        </div>
+                    <!-- 答題框：文字輸入框 / 語音輸入框 / 辨識結果 都在同一個位置 -->
+                    <div class="ans-row result-empty" id="ans-row-chat">
                         <div class="answer-typing-box" id="answer-typing-box-chat">
                             <input type="text" id="input-answer-typed-chat" class="vocab-input answer-typing-input" placeholder="輸入答案..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" onkeydown="if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submitTypedAnswer(); }">
                         </div>
-                    </div>
-                    <!-- 作答方式切換：「改用語音作答」與「送出答案」同一排 -->
-                    <div class="answer-mode-wrap" id="answer-mode-wrap-chat">
-                        <button type="button" class="btn-answer-mode-toggle" onclick="toggleAnswerMode()">
-                            <i class="fa-solid fa-keyboard"></i> <span class="lbl-answer-mode-toggle">改用打字作答</span>
-                        </button>
-                        <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>
-                    </div>
-
-                    <div class="result-box is-empty">
-                        <div><span class="rl-label">辨識結果：</span><span id="lbl-chat-recognized-text" style="font-weight: bold; color: #374151;">-</span></div>
-                        <div class="score-badge" id="lbl-chat-score">判定結果：--</div>
-                    </div>
-
-                    <div class="sl-step-row">
-                        <div class="sl-step-main">
-                            <button class="btn-confirm" id="btn-chat-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;">
-                                <i class="fa-solid fa-magnifying-glass"></i> 比對答案
-                            </button>
+                        <div class="voice-hint-box">點右邊的 <i class="fa-solid fa-microphone" style="margin: 0 4px;"></i> 開始說話</div>
+                        <div class="result-box is-empty">
+                            <div><span class="rl-label">辨識結果：</span><span id="lbl-chat-recognized-text" style="font-weight: bold; color: #374151;">-</span></div>
+                            <div class="score-badge" id="lbl-chat-score">判定結果：--</div>
                         </div>
-                        <div class="sl-step-side">
+                        <div class="ans-mic">
+                            <button class="sl-btn btn-mic-reset" id="btn-reset-chat" onclick="forceResetMicrophoneSession()" title="麥克風無聲音？點此重置"><i class="fa-solid fa-rotate"></i></button>
+                            <button class="sl-btn btn-record" id="btn-chat-start-record" onclick="toggleRecording()" title="錄音"><i class="fa-solid fa-microphone sl-ic-idle"></i><i class="fa-solid fa-stop sl-ic-live"></i></button>
+                        </div>
+                    </div>
+
+                    <!-- 按鈕列：[切換圖示][比對答案 / 送出答案]；作答後整排換成「下一題」 -->
+                    <div class="act-row">
+                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleAnswerMode()" title="改用打字作答"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
+                        <div class="act-main">
+                            <button class="btn-confirm" id="btn-chat-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;"><i class="fa-solid fa-check"></i> 比對答案</button>
+                            <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>
+                        </div>
+                        <div class="act-next">
                             <button class="btn-nav-next" id="btn-chat-next" onclick="nextChatRound()">下一題 <i class="fa-solid fa-arrow-right"></i></button>
                             <button class="btn-finish-challenge" id="btn-finish-chat" onclick="finishCurrentChallenge()"><i class="fa-solid fa-trophy"></i> 完成結算</button>
                         </div>
@@ -2575,7 +2655,7 @@
                 </div>
 
                 <!-- 步驟 6-B：字塊重組畫面 -->
-                <div id="step-quiz-blocks" class="step-page">
+                <div id="step-quiz-blocks" class="step-page shadow-layout blk-layout">
                     <div class="challenge-top-bar">
                         <div class="lbl-quiz-info" id="lbl-blocks-mode-title">字塊重組</div>
                         <div class="gear-menu-container">
@@ -2592,43 +2672,42 @@
                         <div class="timer-progress-bar" id="bar-progress-blocks"></div>
                     </div>
 
-                    <div id="lbl-blocks-instruction-title" class="instruction-badge-bar" style="display: none;">
-                        請將聽到的內容完成句子
+                    <!-- 題目卡 -->
+                    <div class="sl-card" data-peek="1">
+                        <button class="sl-listen-btn btn-listen" id="btn-play-block-audio" onclick="playBlockAudio()" title="聽發音"><i class="fa-solid fa-volume-high"></i></button>
+                        <span class="sl-progress-chip" id="lbl-blocks-progress">0 / 0</span>
+                        <div class="sl-slot-target sl-blk">
+                            <div class="blk-instruction" id="lbl-blocks-instruction-title" style="display: none;"></div>
+                        </div>
+                        <div class="sl-slot-trans is-empty">
+                            <div class="translation-text" id="lbl-block-translation"></div>
+                        </div>
+                        <button type="button" class="sl-peek-btn" onclick="togglePeek(this)" title="看中文"><i class="fa-solid fa-magnifying-glass"></i></button>
                     </div>
 
-                    <div style="margin: 8px 0;">
-                        <button class="btn-circle btn-listen" id="btn-play-block-audio" onclick="playBlockAudio()" style="margin: 0 auto;"><i class="fa-solid fa-volume-high"></i></button>
-                    </div>
-                    <div class="translation-text" id="lbl-block-translation">...</div>
-
-                    <div id="area-block-click-mode">
-                        <div id="zone-answer" class="block-zone"></div>
-                        <div id="zone-options" class="block-zone" style="border-bottom: none; background: #f9fafb; border-radius: 12px;"></div>
-                    </div>
-
-                    <div id="area-block-type-mode" style="display: none;">
-                        <input type="text" id="input-block-typed" class="vocab-input" placeholder="直接在此輸入外語答案..." autocomplete="off" autocorrect="off" autocapitalize="none">
-                        <div id="zone-options-type-hint" class="block-zone" style="display: none !important;"></div>
-                    </div>
-                    
-                    <div class="result-box" style="margin-top: 10px;">
-                        <div class="score-badge" id="lbl-block-score">請選取字塊或鍵盤輸入作答</div>
+                    <!-- 作答區：字塊（答案列＋字塊池）或鍵盤輸入；作答後答案列位置改顯示判定結果 -->
+                    <div class="blk-stage" id="blk-stage">
+                        <div id="area-block-click-mode">
+                            <div id="zone-answer" class="block-zone"></div>
+                            <div id="zone-options" class="block-zone" style="border-bottom: none; background: #f9fafb; border-radius: 12px;"></div>
+                        </div>
+                        <div id="area-block-type-mode" style="display: none;">
+                            <input type="text" id="input-block-typed" class="vocab-input" placeholder="輸入答案..." autocomplete="off" autocorrect="off" autocapitalize="none">
+                            <div id="zone-options-type-hint" class="block-zone" style="display: none !important;"></div>
+                        </div>
+                        <div class="result-box is-empty"><div class="score-badge" id="lbl-block-score">判定結果：--</div></div>
                     </div>
 
-                    <div class="block-action-parallel-row">
-                        <button class="btn-confirm" id="btn-check-block" onclick="checkBlockAnswer()" style="flex: 1; margin-top: 0;">
-                            <i class="fa-solid fa-check"></i> 檢查答案
-                        </button>
-                        <button class="btn-block-mode-icon-btn" id="btn-block-mode-toggle" onclick="toggleBlockInputMode()" title="切換作答方式 (字塊 / 鍵盤)">
-                            <i class="fa-solid fa-keyboard" id="icon-block-mode"></i>
-                        </button>
+                    <div class="act-row">
+                        <button class="btn-block-mode-icon-btn act-toggle" id="btn-block-mode-toggle" onclick="toggleBlockInputMode()" title="切換作答方式 (字塊 / 鍵盤)"><i class="fa-solid fa-keyboard" id="icon-block-mode"></i></button>
+                        <div class="act-main">
+                            <button class="btn-confirm" id="btn-check-block" onclick="checkBlockAnswer()"><i class="fa-solid fa-check"></i> 檢查答案</button>
+                        </div>
+                        <div class="act-next">
+                            <button class="btn-nav-next" id="btn-block-next" onclick="nextQuestion()">下一題 <i class="fa-solid fa-arrow-right"></i></button>
+                            <button class="btn-finish-challenge" id="btn-finish-blocks" onclick="finishCurrentChallenge()"><i class="fa-solid fa-trophy"></i> 完成結算</button>
+                        </div>
                     </div>
-
-                    <div class="nav-controls">
-                        <span class="lbl-blocks-progress" id="lbl-blocks-progress">0 / 0</span>
-                        <button class="btn-nav-next" id="btn-block-next" onclick="nextQuestion()">下一題 <i class="fa-solid fa-arrow-right"></i></button>
-                    </div>
-                    <button class="btn-finish-challenge" id="btn-finish-blocks" onclick="finishCurrentChallenge()"><i class="fa-solid fa-trophy"></i> 🎉 完成挑戰並結算星級</button>
                 </div>
 
                 <!-- 步驟 6-H：0A 字母臨摹畫面 -->
@@ -2703,8 +2782,9 @@
                         <div class="timer-progress-bar" id="bar-progress-word-shadow"></div>
                     </div>
 
-                    <!-- 題目卡：單字 / 音標 / 中文 各有固定位置 -->
-                    <div class="sl-card">
+                    <!-- 題目卡 -->
+                    <div class="sl-card" data-peek="1">
+                        <button class="sl-listen-btn btn-listen" id="btn-word-shadow-play-audio" onclick="playWordAudio()" title="聽發音"><i class="fa-solid fa-volume-high"></i></button>
                         <span class="sl-progress-chip" id="lbl-word-shadow-progress">0 / 0</span>
                         <div class="sl-slot-target sl-word">
                             <div class="target-text" id="lbl-word-shadow-target-text">載入中...</div>
@@ -2715,43 +2795,33 @@
                         <div class="sl-slot-trans sl-word is-empty">
                             <div class="translation-text" id="lbl-word-shadow-translation"></div>
                         </div>
+                        <button type="button" class="sl-peek-btn" onclick="togglePeek(this)" title="看中文"><i class="fa-solid fa-magnifying-glass"></i></button>
                     </div>
 
-                    <!-- 操作列：聽範例 / 錄音 / 重置（打字作答時輸入框佔用後兩格） -->
-                    <div class="sl-dock" id="controls-word-shadow">
-                        <div class="sl-cell">
-                            <button class="sl-btn btn-listen" id="btn-word-shadow-play-audio" onclick="playWordAudio()"><i class="fa-solid fa-volume-high"></i><span>聽範例</span></button>
-                        </div>
-                        <div class="sl-cell">
-                            <button class="sl-btn btn-record" id="btn-word-shadow-start-record" onclick="toggleRecording()"><i class="fa-solid fa-microphone"></i><span class="sl-cap-idle">錄音</span><span class="sl-cap-live">錄音中…</span></button>
-                        </div>
-                        <div class="sl-cell">
-                            <button class="sl-btn btn-mic-reset" id="btn-reset-word-shadow" onclick="forceResetMicrophoneSession()" title="麥克風無聲音？點此重置"><i class="fa-solid fa-rotate"></i><span>重置</span></button>
-                        </div>
+                    <!-- 答題框：文字輸入框 / 語音輸入框 / 辨識結果 都在同一個位置 -->
+                    <div class="ans-row result-empty" id="ans-row-word-shadow">
                         <div class="answer-typing-box" id="answer-typing-box-word-shadow">
                             <input type="text" id="input-answer-typed-word-shadow" class="vocab-input answer-typing-input" placeholder="輸入答案..." autocomplete="off" autocorrect="off" autocapitalize="none" spellcheck="false" onkeydown="if (event.key === 'Enter' && !event.isComposing) { event.preventDefault(); submitTypedAnswer(); }">
                         </div>
-                    </div>
-                    <!-- 作答方式切換：「改用語音作答」與「送出答案」同一排 -->
-                    <div class="answer-mode-wrap" id="answer-mode-wrap-word-shadow">
-                        <button type="button" class="btn-answer-mode-toggle" onclick="toggleAnswerMode()">
-                            <i class="fa-solid fa-keyboard"></i> <span class="lbl-answer-mode-toggle">改用打字作答</span>
-                        </button>
-                        <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>
-                    </div>
-
-                    <div class="result-box is-empty">
-                        <div><span class="rl-label">辨識結果：</span><span id="lbl-word-shadow-recognized-text" style="font-weight: bold; color: #374151;">-</span></div>
-                        <div class="score-badge" id="lbl-word-shadow-score">判定結果：--</div>
-                    </div>
-
-                    <div class="sl-step-row">
-                        <div class="sl-step-main">
-                            <button class="btn-confirm" id="btn-word-shadow-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;">
-                                <i class="fa-solid fa-magnifying-glass"></i> 比對答案
-                            </button>
+                        <div class="voice-hint-box">點右邊的 <i class="fa-solid fa-microphone" style="margin: 0 4px;"></i> 開始說話</div>
+                        <div class="result-box is-empty">
+                            <div><span class="rl-label">辨識結果：</span><span id="lbl-word-shadow-recognized-text" style="font-weight: bold; color: #374151;">-</span></div>
+                            <div class="score-badge" id="lbl-word-shadow-score">判定結果：--</div>
                         </div>
-                        <div class="sl-step-side">
+                        <div class="ans-mic">
+                            <button class="sl-btn btn-mic-reset" id="btn-reset-word-shadow" onclick="forceResetMicrophoneSession()" title="麥克風無聲音？點此重置"><i class="fa-solid fa-rotate"></i></button>
+                            <button class="sl-btn btn-record" id="btn-word-shadow-start-record" onclick="toggleRecording()" title="錄音"><i class="fa-solid fa-microphone sl-ic-idle"></i><i class="fa-solid fa-stop sl-ic-live"></i></button>
+                        </div>
+                    </div>
+
+                    <!-- 按鈕列：[切換圖示][比對答案 / 送出答案]；作答後整排換成「下一題」 -->
+                    <div class="act-row">
+                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleAnswerMode()" title="改用打字作答"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
+                        <div class="act-main">
+                            <button class="btn-confirm" id="btn-word-shadow-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;"><i class="fa-solid fa-check"></i> 比對答案</button>
+                            <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>
+                        </div>
+                        <div class="act-next">
                             <button class="btn-nav-next" id="btn-word-shadow-next" onclick="nextWordQuestion()">下一題 <i class="fa-solid fa-arrow-right"></i></button>
                             <button class="btn-finish-challenge" id="btn-finish-word-shadow" onclick="finishCurrentChallenge()"><i class="fa-solid fa-trophy"></i> 完成結算</button>
                         </div>
@@ -2776,10 +2846,10 @@
                         <div class="timer-progress-bar" id="bar-progress-word-choice"></div>
                     </div>
 
-                    <!-- 題目卡：發音鈕 / 題數 / 單字 / 說明 各有固定位置 -->
+                    <!-- 題目卡 -->
                     <div class="sl-card">
                         <div id="box-word-audio-player" class="wc-listen-box">
-                            <button class="wc-listen-pill" id="btn-word-choice-play" onclick="playWordAudio()"><i class="fa-solid fa-volume-high"></i> 聽發音</button>
+                        <button class="sl-listen-btn btn-listen" id="btn-word-choice-play" onclick="playWordAudio()" title="聽發音"><i class="fa-solid fa-volume-high"></i></button>
                         </div>
                         <span class="sl-progress-chip" id="lbl-word-choice-progress">0 / 0</span>
                         <div class="sl-slot-target sl-word">
@@ -2792,7 +2862,6 @@
 
                     <div class="wc-instruction" id="lbl-word-choice-instruction"></div>
 
-                    <!-- 作答區：選項（2×2 固定格）或打字輸入（挑戰模式），共用同一塊固定位置 -->
                     <div class="wc-zone">
                         <div class="vocab-choice-list" id="container-word-choices"></div>
                         <div id="area-word-choice-type" style="display: none;">
@@ -2805,9 +2874,9 @@
 
                     <div class="result-box is-empty"><div class="score-badge" id="lbl-word-choice-score">判定結果：--</div></div>
 
-                    <div class="sl-step-row">
-                        <div class="sl-step-main"></div>
-                        <div class="sl-step-side">
+                    <div class="act-row">
+                        <div class="act-main"></div>
+                        <div class="act-next">
                             <button class="btn-nav-next btn-word-choice-next" id="btn-word-choice-next" onclick="nextWordQuestion()">下一題 <i class="fa-solid fa-arrow-right"></i></button>
                             <button class="btn-finish-challenge" id="btn-finish-word-choice" onclick="finishCurrentChallenge()"><i class="fa-solid fa-trophy"></i> 完成結算</button>
                         </div>
@@ -3903,6 +3972,7 @@
             function onActiveQuestionChanged() {
                 questionCreditSeconds = 0;
                 markMeaningfulAction();
+                refreshPeekCards();
             }
 
             function persistPendingFocusLocal() {
@@ -7968,16 +8038,16 @@ function displayQuestion() {
                     transElem.innerText = "";
                     transElem.style.display = 'block';
                     if (playAudioBtn) playAudioBtn.style.display = "none";
-                    hintElem.innerText = q.hint ? `提示：${q.hint.trim()}` : '無提示';
-                    hintElem.style.display = "inline-block";
+                    hintElem.innerText = q.hint ? `提示：${q.hint.trim()}` : '';
+                    hintElem.style.display = q.hint ? "inline-block" : "none";
                 } else if (isSentenceKeywordMode) {
                     targetTextElem.innerText = q.text || "題目";
                     targetTextElem.style.visibility = "hidden";
-                    transElem.innerText = "";
+                    transElem.innerText = q.translation || "";   // 中文答案：按放大鏡才顯示
                     transElem.style.display = 'block';
                     if (playAudioBtn) playAudioBtn.style.display = "inline-flex";
-                    hintElem.innerText = q.hint ? `提示：${q.hint.trim()}` : '無提示';
-                    hintElem.style.display = "inline-block";
+                    hintElem.innerText = q.hint ? `提示：${q.hint.trim()}` : '';
+                    hintElem.style.display = q.hint ? "inline-block" : "none";
                 } else {
                     targetTextElem.innerText = q.text || "";
                     targetTextElem.style.visibility = "visible";
@@ -8039,15 +8109,14 @@ function displayQuestion() {
                     }
                 }
 
-                if (activeChallengeType === 'practice' || (is0ALevel && activeChallengeType === 'entry')) {
-                    transElem.innerText = q.translation || "";
-                    if (playAudioBtn) playAudioBtn.style.display = 'inline-flex';
-                } else if (activeChallengeType === 'entry' || activeChallengeType === 'timed') {
+                if (activeChallengeType === 'practice' || activeChallengeType === 'entry') {
+                    transElem.innerText = q.translation || "";   // 中文答案：按放大鏡才顯示
+                } else {
                     transElem.innerText = "";
-                    if (playAudioBtn) playAudioBtn.style.display = 'inline-flex';
                 }
+                if (playAudioBtn) playAudioBtn.style.display = 'inline-flex';
 
-                document.getElementById('lbl-block-score').innerText = "請選取字塊或鍵盤輸入作答";
+                document.getElementById('lbl-block-score').innerText = "判定結果：--";
                 document.getElementById('lbl-block-score').style.color = "#58cc02";
 
                 if (activeChallengeType === 'timed') {
@@ -8056,6 +8125,9 @@ function displayQuestion() {
                 } else {
                     if (modeToggleBtn) modeToggleBtn.style.display = 'inline-flex';
                 }
+
+                const blkStage = document.getElementById('blk-stage');
+                if (blkStage) blkStage.classList.toggle('compact', activeChallengeType === 'timed');   // 挑戰模式只用鍵盤輸入，不需要字塊池
 
                 selectedBlockIndices = [];
                 renderBlocks();
@@ -8660,7 +8732,7 @@ function displayQuestion() {
                         if (btnPlayB) btnPlayB.style.display = 'inline-flex';
                     } else {
                         lblBubbleBText.innerText = getChatHintText() || "依照提示念出句子";
-                        if (btnPlayB) btnPlayB.style.display = 'none';
+                        if (btnPlayB) btnPlayB.style.display = 'inline-flex';   // 入門可在對話框內聽發音
                     }
                 } else {
                     // 練習模式
@@ -8719,7 +8791,7 @@ function displayQuestion() {
 
                 rowBubbleA.style.display = 'flex';
                 rowBubbleB.style.display = 'none';
-                if (btnPlayA) btnPlayA.style.display = 'none';
+                if (btnPlayA) btnPlayA.style.display = (activeChallengeType === 'timed') ? 'none' : 'inline-flex';   // 對話框內的播放鍵
 
                 if (activeChallengeType === 'entry' || activeChallengeType === 'timed') {
                     instructionTopElem.innerText = `角色 A：依提示說出提問`;
@@ -9001,8 +9073,7 @@ function displayQuestion() {
                     markQuestionAnswered(wordIndex);
                 } else {
                     if (isSentenceChallengeMode) {
-                        const revealBtn = document.getElementById('btn-reveal-shadow-answer');
-                        if (revealBtn) revealBtn.style.display = 'block';
+                        revealShadowAnswer();   // 作答後自動顯示正確答案與翻譯
                     } else {
                         // 句子跟讀入門與練習模式：比對通過後仍顯示中文翻譯
                         const targetTextElem = document.getElementById('lbl-target-text');
@@ -9027,8 +9098,7 @@ function displayQuestion() {
                     targetTextElem.style.visibility = "visible";
                 } else {
                     if (isSentenceChallengeMode) {
-                        const revealBtn = document.getElementById('btn-reveal-shadow-answer');
-                        if (revealBtn) revealBtn.style.display = 'block';
+                        revealShadowAnswer();   // 作答後自動顯示正確答案與翻譯
                     } else {
                         // 句子跟讀入門與練習模式：比對未通過時仍顯示正解與翻譯供訂正
                         const targetTextElem = document.getElementById('lbl-target-text');
@@ -9250,7 +9320,7 @@ function displayQuestion() {
         /* 固定版面：文字放不下時自動縮小字體；沒內容的位置自動隱藏分隔線與結果區；重置鈕只在需要時出現 */
         function fitSlotText(slot) {
             if (!slot || !slot.clientHeight) return;   // 畫面尚未顯示時略過
-            const textEls = slot.querySelectorAll('.target-text, .translation-text, .hint-text, #lbl-word-shadow-subtext, #lbl-word-choice-sub, #lbl-chat-bubble-a-text, #lbl-chat-bubble-b-text');
+            const textEls = slot.querySelectorAll('.target-text, .translation-text, .hint-text, #lbl-word-shadow-subtext, #lbl-word-choice-sub, #lbl-chat-bubble-a-text, #lbl-chat-bubble-b-text, #lbl-blocks-instruction-title');
             textEls.forEach(el => { el.style.fontSize = ''; });
             let guard = 0;
             while (slot.scrollHeight > slot.clientHeight + 1 && guard < 14) {
@@ -9271,9 +9341,23 @@ function displayQuestion() {
             slot.classList.toggle('is-empty', !hasContent);
         }
 
-        // 結果區：答題前整塊隱藏；只顯示有內容的那一行
+        // 中文答案：練習 / 入門模式預設隱藏，按放大鏡才顯示；每換一題重新隱藏
+        function refreshPeekCards() {
+            const peekMode = (activeChallengeType === 'practice' || activeChallengeType === 'entry');
+            document.querySelectorAll('.sl-card[data-peek]').forEach(card => {
+                card.classList.toggle('peek-mode', peekMode);
+                card.classList.remove('peek-open');
+            });
+        }
+        function togglePeek(btn) {
+            const card = btn ? btn.closest('.sl-card') : null;
+            if (card) card.classList.toggle('peek-open');
+        }
+
+        // 結果區：答題前整塊隱藏；只顯示有內容的那一行；同時更新「答題框 / 按鈕列 / 題目卡」的狀態
         function syncResultBox(box) {
             if (!box) return;
+            const root = box.closest('.shadow-layout') || document;
             const rec = box.querySelector('[id$="recognized-text"]');
             const score = box.querySelector('.score-badge');
             const label = box.querySelector('.rl-label');
@@ -9281,17 +9365,28 @@ function displayQuestion() {
             const scoreText = score ? score.textContent.trim() : '';
             const recEmpty = !rec || recText === '' || recText === '-';
             const scoreEmpty = !score || scoreText === '' || scoreText.indexOf('判定結果：--') === 0;
+            const scoreIsStatus = scoreText.indexOf('判定結果：') === 0;   // 「判定結果：請用韓文…」這類提示，不算作答完成
+            const answered = !scoreEmpty && !scoreIsStatus;
+
             if (rec && rec.parentElement) rec.parentElement.style.display = recEmpty ? 'none' : '';
             if (score) score.style.display = scoreEmpty ? 'none' : '';
             if (label) {
                 const want = (document.body.dataset.answerMode === 'type') ? '你的答案：' : '辨識結果：';
                 if (label.textContent !== want) label.textContent = want;
             }
-            box.classList.toggle('is-empty', recEmpty && scoreEmpty);
+            const allEmpty = recEmpty && scoreEmpty;
+            box.classList.toggle('is-empty', allEmpty);
 
-            // 麥克風異常訊息出現時，讓「重置」鈕出現
-            const dock = box.parentElement ? box.parentElement.querySelector('.sl-dock') : null;
-            if (dock && rec) dock.classList.toggle('is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
+            const ansRow = root.querySelector('.ans-row');
+            if (ansRow) {
+                ansRow.classList.toggle('result-empty', allEmpty);
+                ansRow.classList.toggle('is-answered', answered);
+                if (rec) ansRow.classList.toggle('is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
+            }
+            const actRow = root.querySelector('.act-row');
+            if (actRow) actRow.classList.toggle('is-answered', answered);
+            const card = root.querySelector('.sl-card');
+            if (card) card.classList.toggle('is-answered', answered);
         }
 
         function syncAllResultBoxes() {
@@ -9318,7 +9413,7 @@ function displayQuestion() {
                 syncResultBox(box);
             });
             document.querySelectorAll('.shadow-layout .btn-record').forEach(btn => {
-                const dock = btn.closest('.sl-dock');
+                const dock = btn.closest('.ans-row');
                 if (!dock) return;
                 try {
                     new MutationObserver(() => dock.classList.toggle('is-recording', btn.classList.contains('recording')))
@@ -9346,17 +9441,14 @@ function displayQuestion() {
             document.body.dataset.answerMode = isType ? 'type' : 'voice';
             document.querySelectorAll('.answer-typing-box').forEach(box => {
                 box.style.display = isType ? 'flex' : 'none';
-                box.style.visibility = 'visible';
                 const input = box.querySelector('.answer-typing-input');
                 if (input) input.value = '';
             });
-            document.querySelectorAll('.answer-mode-wrap').forEach(wrap => {
-                wrap.style.display = 'block';
-                wrap.style.visibility = 'visible';
-                const lbl = wrap.querySelector('.lbl-answer-mode-toggle');
-                const icon = wrap.querySelector('.btn-answer-mode-toggle i');
-                if (lbl) lbl.innerText = isType ? '改用語音作答' : '改用打字作答';
+            // 切換鈕只保留圖示：打字模式顯示麥克風圖示（點了改回語音），語音模式顯示鍵盤圖示
+            document.querySelectorAll('.btn-answer-mode-toggle').forEach(btn => {
+                const icon = btn.querySelector('i');
                 if (icon) icon.className = isType ? 'fa-solid fa-microphone' : 'fa-solid fa-keyboard';
+                btn.title = isType ? '改用語音作答' : '改用打字作答';
             });
             document.querySelectorAll('.answer-submit-btn').forEach(b => { b.style.display = isType ? 'flex' : 'none'; });
             syncAllResultBoxes();
@@ -9374,11 +9466,15 @@ function displayQuestion() {
             answerInputMode = (answerInputMode === 'type') ? 'voice' : 'type';
             try { localStorage.setItem('preferred_answer_mode', answerInputMode); } catch (e) {}
 
-            // 清掉尚未比對的語音結果（不動「顯示正確答案」等其他按鈕）
+            // 清掉尚未比對的語音結果
             lastRecognizedSpeechText = "";
             ['btn-submit-speech-eval', 'btn-word-shadow-submit-speech-eval', 'btn-chat-submit-speech-eval'].forEach(id => {
                 const el = document.getElementById(id);
                 if (el) el.style.display = 'none';
+            });
+            ['lbl-recognized-text', 'lbl-word-shadow-recognized-text', 'lbl-chat-recognized-text'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.innerText = '-';
             });
 
             applyAnswerModeUI();
@@ -9398,10 +9494,7 @@ function displayQuestion() {
 
             // 韓文關卡：純英文字母（沒有韓文）直接提示，與語音作答的規則一致
             if (currentConfig.category === 'korean' && /[a-zA-Z]/.test(typed) && !containsKorean(typed)) {
-                const sc = getActiveScoreLbl();
-                if (sc) {
-                    sc.innerHTML = "判定結果：<span style='color:#ef4444;'>請用韓文作答</span>";
-                }
+                showCoinToast("請用韓文作答喔");
                 return;
             }
 
@@ -9412,19 +9505,9 @@ function displayQuestion() {
 
             evaluateUserSpeech();
 
-            // evaluateUserSpeech 內的 hideRecordingControls 可能把麥克風鈕又顯示出來，這裡重新隱藏
+            // 送出後輸入框由「辨識結果」取代（同一個位置）
+            if (input) { input.blur(); input.value = ''; }
             syncMicButtonsForAnswerMode();
-
-            if (currentConfig.mode === 'word_shadow') {
-                // 單字跟讀可重複作答：清空輸入框方便再試
-                if (input) { input.value = ''; input.focus(); }
-            } else {
-                // 句子跟讀 / 對話挑戰：作答後收起輸入區（用 visibility 保留位置，畫面不跳動），直到下一題
-                const box = input ? input.closest('.answer-typing-box') : null;
-                const wrap = input ? document.getElementById(input.id.replace('input-answer-typed-', 'answer-mode-wrap-')) : null;
-                if (box) box.style.visibility = 'hidden';
-                if (wrap) wrap.style.visibility = 'hidden';
-            }
         }
 
         async function toggleRecording() {
