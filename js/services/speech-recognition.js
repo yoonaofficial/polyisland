@@ -1,0 +1,684 @@
+/*
+ * speech-recognition.js — 語音辨識、錄音備份與作答評分（延遲載入）
+ * 入口：toggleRecording、evaluateUserSpeech、stopSpeechRecognition。
+ * 作答版面/打字模式在 features/answer-layout.js。
+ */
+
+            let __recordButtons = null;
+            function setRecordingButtons(recording) {
+                if (!__recordButtons) __recordButtons = Array.from(document.querySelectorAll('.btn-record'));
+                __recordButtons.forEach(btn => setClass(btn, 'recording', recording));
+            }
+
+            function hideRecordingControls() {
+                const activeMode = currentConfig.mode;
+                if (activeMode === 'sentence_chat') {
+                    const recBtn = byId('btn-chat-start-record');
+                    const resetBtn = byId('btn-reset-chat');
+                    if (recBtn) recBtn.style.display = 'none';
+                    if (resetBtn) resetBtn.style.display = 'none';
+                } else if (activeMode === 'word_shadow') {
+                    const recBtn = byId('btn-word-shadow-start-record');
+                    const resetBtn = byId('btn-reset-word-shadow');
+                    if (recBtn) { recBtn.style.display = 'inline-flex'; recBtn.disabled = false; }
+                    if (resetBtn) resetBtn.style.display = 'inline-flex';
+                } else if (activeMode === 'shadow') {
+                    const recBtn = byId('btn-start-record');
+                    const resetBtn = byId('btn-reset-shadow');
+                    if (recBtn) recBtn.style.display = 'none';
+                    if (resetBtn) resetBtn.style.display = 'none';
+                }
+            }
+
+            function restoreRecordingControls() {
+                const recBtnShadow = byId('btn-start-record');
+                const resetBtnShadow = byId('btn-reset-shadow');
+                if (recBtnShadow) { recBtnShadow.style.display = 'inline-flex'; recBtnShadow.disabled = false; }
+                if (resetBtnShadow) resetBtnShadow.style.display = 'inline-flex';
+
+                const recBtnChat = byId('btn-chat-start-record');
+                const resetBtnChat = byId('btn-reset-chat');
+                if (recBtnChat) { recBtnChat.style.display = 'inline-flex'; recBtnChat.disabled = false; }
+                if (resetBtnChat) resetBtnChat.style.display = 'inline-flex';
+
+                const recBtnWord = byId('btn-word-shadow-start-record');
+                const resetBtnWord = byId('btn-reset-word-shadow');
+                if (recBtnWord) { recBtnWord.style.display = 'inline-flex'; recBtnWord.disabled = false; }
+                if (resetBtnWord) resetBtnWord.style.display = 'inline-flex';
+
+                // 依目前作答方式（語音 / 打字）調整畫面
+                applyAnswerModeUI();
+            }
+
+            function forceResetMicrophoneSession() {
+                stopSpeechRecognition();
+                revokeUserAudioUrl();
+                resetSpeechEvalButtons();
+
+                const targetLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-recognized-text' :
+                                    (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-recognized-text' : 'lbl-recognized-text';
+                const lbl = byId(targetLblId);
+                if (lbl) lbl.innerText = "麥克風已完全釋放，請點擊錄音";
+
+                const scoreLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-score' :
+                                   (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-score' : 'lbl-score';
+                const scoreLbl = byId(scoreLblId);
+                if (scoreLbl) {
+                    scoreLbl.innerText = "判定結果：--";
+                    scoreLbl.style.color = "var(--duo-blue)";
+                }
+
+                const chatEvalBtn = byId('btn-chat-submit-speech-eval');
+                if (chatEvalBtn) chatEvalBtn.style.display = 'none';
+                const shadowEvalBtn = byId('btn-submit-speech-eval');
+                if (shadowEvalBtn) shadowEvalBtn.style.display = 'none';
+                const wordEvalBtn = byId('btn-word-shadow-submit-speech-eval');
+                if (wordEvalBtn) wordEvalBtn.style.display = 'none';
+                const revealShadowBtn = byId('btn-reveal-shadow-answer');
+                if (revealShadowBtn) revealShadowBtn.style.display = 'none';
+            }
+
+            function revokeUserAudioUrl() {
+                if (userRecordedAudioUrl) {
+                    try {
+                        URL.revokeObjectURL(userRecordedAudioUrl);
+                    } catch (e) {
+                        console.warn("釋放音訊記憶體失敗:", e);
+                    }
+                    userRecordedAudioUrl = null;
+                }
+            }
+
+        function stopMediaRecording() {
+            if (mediaRecorder) {
+                if (mediaRecorder.state && mediaRecorder.state !== 'inactive') {
+                    try { mediaRecorder.stop(); } catch (e) {}
+                }
+                if (mediaRecorder.stream) {
+                    try {
+                        mediaRecorder.stream.getTracks().forEach(track => {
+                            track.stop();
+                            track.enabled = false;
+                        });
+                    } catch (e) {}
+                }
+            }
+        }
+
+        function stopSpeechRecognition() {
+            const wasActive = !!(recognition || mediaRecorder || isRecording || isStartingRecording || isToggling);
+            isStartingRecording = false;
+            if (!wasActive) return;
+            if (recognition) {
+                try { 
+                    recognition.onstart = null;
+                    recognition.onend = null;
+                    recognition.onerror = null;
+                    recognition.onresult = null;
+                    recognition.abort(); 
+                } catch (e) {}
+                recognition = null;
+            }
+            stopMediaRecording();
+            isRecording = false;
+            isToggling = false;
+            setRecordingButtons(false);
+        }
+
+        function revealShadowAnswer() {
+            const q = questions[currentIndex];
+            if (!q) return;
+
+            const targetTextElem = byId('lbl-target-text');
+            const transElem = byId('lbl-translation');
+            const playAudioBtn = byId('btn-play-audio');
+            const revealBtn = byId('btn-reveal-shadow-answer');
+
+            if (targetTextElem) {
+                targetTextElem.innerText = q.text || "";
+                targetTextElem.style.visibility = "visible";
+            }
+            if (transElem) {
+                transElem.innerText = q.translation || "";
+            }
+            if (playAudioBtn) {
+                playAudioBtn.style.display = 'inline-flex';
+            }
+            if (revealBtn) {
+                revealBtn.style.display = 'none';
+            }
+        }
+
+        function cleanStringForCompare(str) {
+            let clean = (str || '').replace(/[.,?!~、。，？！\s\r\n\t]/g, '').toLowerCase();
+            if (currentConfig.category === 'korean') {
+                clean = clean.replace(/10/g, '열');
+                const singleMap = { '1': '한', '2': '두', '3': '세', '4': '네', '5': '다섯', '6': '여섯', '7': '일곱', '8': '여덟', '9': '아홉' };
+                for (const [num, word] of Object.entries(singleMap)) {
+                    clean = clean.replaceAll(num, word);
+                }
+            }
+            return clean;
+        }
+
+        function computeSpeechDiffAndScore(target, spoken) {
+            if (!target) return { pass: false, similarity: 0, html: spoken || "" };
+            if (!spoken) return { pass: false, similarity: 0, html: "<span class='err-char-highlight'>(未檢測到發音)</span>" };
+
+            const tClean = cleanStringForCompare(target);
+            const sClean = cleanStringForCompare(spoken);
+
+            if (!sClean) {
+                return { pass: false, similarity: 0, html: `<span class='err-char-highlight'>${spoken}</span>` };
+            }
+
+            const m = sClean.length;
+            const n = tClean.length;
+            const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+
+            for (let i = 0; i <= m; i++) dp[i][0] = i;
+            for (let j = 0; j <= n; j++) dp[0][j] = j;
+
+            for (let i = 1; i <= m; i++) {
+                for (let j = 1; j <= n; j++) {
+                    if (sClean[i - 1] === tClean[j - 1]) {
+                        dp[i][j] = dp[i - 1][j - 1];
+                    } else {
+                        dp[i][j] = Math.min(
+                            dp[i - 1][j] + 1,
+                            dp[i][j - 1] + 1,
+                            dp[i - 1][j - 1] + 1
+                        );
+                    }
+                }
+            }
+
+            const editDistance = dp[m][n];
+            const maxLen = Math.max(m, n, 1);
+            const similarity = Math.max(0, 1 - (editDistance / maxLen));
+
+            let i = m, j = n;
+            const isSpokenErr = new Array(m).fill(false);
+
+            while (i > 0 && j > 0) {
+                if (sClean[i - 1] === tClean[j - 1]) {
+                    i--;
+                    j--;
+                } else if (dp[i][j] === dp[i - 1][j - 1] + 1) {
+                    isSpokenErr[i - 1] = true;
+                    i--;
+                    j--;
+                } else if (dp[i][j] === dp[i - 1][j] + 1) {
+                    isSpokenErr[i - 1] = true;
+                    i--;
+                } else {
+                    j--;
+                }
+            }
+            while (i > 0) {
+                isSpokenErr[i - 1] = true;
+                i--;
+            }
+
+            let cleanIdx = 0;
+            let resultHtml = "";
+            for (let k = 0; k < spoken.length; k++) {
+                const char = spoken[k];
+                if (/[.,?!~、。，？！\s\r\n\t]/.test(char)) {
+                    resultHtml += char;
+                } else {
+                    const isErr = isSpokenErr[cleanIdx] || false;
+                    if (isErr) {
+                        resultHtml += `<span class="err-char-highlight">${char}</span>`;
+                    } else {
+                        resultHtml += `<span class="ok-char-text">${char}</span>`;
+                    }
+                    cleanIdx++;
+                }
+            }
+
+            const pass = (similarity >= 0.80) || (sClean === tClean) || (sClean.includes(tClean) && sClean.length <= tClean.length * 1.25);
+
+            return {
+                pass: pass,
+                similarity: similarity,
+                html: resultHtml
+            };
+        }
+
+        function isSpeechPass(target, spoken, currentItem = null) {
+            if (!target || !spoken) return { pass: false, similarity: 0, html: spoken || "" };
+
+            if (currentConfig.category === 'japanese') {
+                const candidates = buildJapaneseMatchCandidates(target, currentItem);
+                let bestRes = { pass: false, similarity: 0, html: spoken };
+
+                for (const cand of candidates) {
+                    const res = computeSpeechDiffAndScore(cand, spoken);
+                    if (res.similarity > bestRes.similarity) bestRes = res;
+                    if (res.pass) return res;
+                }
+                return bestRes;
+            }
+
+            const rawTargets = String(target).split('/').map(s => s.trim()).filter(Boolean);
+            let bestRes = { pass: false, similarity: 0, html: spoken };
+
+            for (const cand of rawTargets) {
+                const res = computeSpeechDiffAndScore(cand, spoken);
+                if (res.similarity > bestRes.similarity) bestRes = res;
+                if (res.pass) return res;
+            }
+            return bestRes;
+        }
+
+        function getSupportedMimeType() {
+            if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== 'function') {
+                return '';
+            }
+            const types = ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg'];
+            for (const t of types) {
+                if (MediaRecorder.isTypeSupported(t)) return t;
+            }
+            return '';
+        }
+
+        async function startMediaRecording() {
+            recordedAudioChunks = [];
+            revokeUserAudioUrl();
+
+            if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+                return;
+            }
+            if (!window.MediaRecorder) {
+                return;
+            }
+
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true
+                    }
+                });
+
+                if (!isRecording) {
+                    stream.getTracks().forEach(track => track.stop());
+                    return;
+                }
+
+                const mimeType = getSupportedMimeType();
+                const options = mimeType ? { mimeType } : {};
+
+                mediaRecorder = new MediaRecorder(stream, options);
+                mediaRecorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) recordedAudioChunks.push(e.data);
+                };
+
+                mediaRecorder.onstop = () => {
+                    if (recordedAudioChunks.length > 0) {
+                        const finalMime = mediaRecorder.mimeType || mimeType || 'audio/mp4';
+                        const audioBlob = new Blob(recordedAudioChunks, { type: finalMime });
+                        revokeUserAudioUrl();
+                        userRecordedAudioUrl = URL.createObjectURL(audioBlob);
+
+                        const isWord = (currentConfig.mode === 'word_shadow');
+                        const evalBtn = isWord ? byId('btn-word-shadow-submit-speech-eval') : 
+                                        (currentConfig.mode === 'sentence_chat') ? byId('btn-chat-submit-speech-eval') :
+                                        byId('btn-submit-speech-eval');
+                        if (evalBtn && lastRecognizedSpeechText) evalBtn.style.display = 'block';
+                    }
+                    if (mediaRecorder && mediaRecorder.stream) {
+                        mediaRecorder.stream.getTracks().forEach(track => {
+                            track.stop();
+                            track.enabled = false;
+                        });
+                    }
+                    mediaRecorder = null;
+                };
+                mediaRecorder.start(200);
+            } catch (err) {
+                console.warn("無法取得麥克風音訊進行錄音備份：", err);
+            }
+        }
+
+        function resetSpeechEvalButtons() {
+            lastRecognizedSpeechText = "";
+            revokeUserAudioUrl();
+            ['btn-submit-speech-eval', 'btn-word-shadow-submit-speech-eval', 'btn-chat-submit-speech-eval', 'btn-reveal-shadow-answer'].forEach(id => {
+                setDisplay(byId(id), 'none');
+            });
+        }
+
+        /* ===== 比對語音結果函式：點擊比對答案後，入門與挑戰模式隱藏提示，且句子跟讀入門模式顯示翻譯 ===== */
+        function evaluateUserSpeech() {
+            if (!lastRecognizedSpeechText) return alert("尚未取得辨識結果，請重新錄音！");
+
+            hideRecordingControls();
+
+            // 若處於入門或挑戰模式，點擊比對答案後隱藏提示
+            if (activeChallengeType === 'entry' || activeChallengeType === 'timed') {
+                // 對話挑戰提示氣泡隱藏
+                const hintBubble = byId('chat-a-hint-bubble');
+                if (hintBubble) hintBubble.style.display = 'none';
+
+                // 句子跟讀提示文字隱藏
+                const sentenceHint = byId('lbl-hint');
+                if (sentenceHint) sentenceHint.style.display = 'none';
+
+                // 單字跟讀中文翻譯隱藏（入門模式的中文由放大鏡控制，不在這裡隱藏）
+                const wordTrans = byId('lbl-word-shadow-translation');
+                if (wordTrans && activeChallengeType === 'timed') wordTrans.style.display = 'none';
+
+                const wordSub = byId('lbl-word-shadow-subtext');
+                if (wordSub) {
+                    wordSub.innerText = "";
+                    wordSub.style.visibility = "hidden";
+                }
+            }
+
+            if (currentConfig.mode === 'sentence_chat') {
+                const curRound = chatRounds[chatRoundIndex];
+                if (!curRound) return;
+                const expectedText = (chatRole === 'A') ? curRound.aText : curRound.bText;
+
+                const evalResult = isSpeechPass(expectedText, lastRecognizedSpeechText, curRound);
+                const recognizedElem = byId('lbl-chat-recognized-text');
+                if (recognizedElem) recognizedElem.innerHTML = evalResult.html;
+
+                if (evalResult.pass) {
+                    handleChatSpeechSuccess(lastRecognizedSpeechText);
+                } else {
+                    byId('lbl-chat-score').innerHTML = getRandomFailNotice();
+                    byId('lbl-chat-score').style.color = "#ff4b4b";
+
+                    isCurrentQuestionAnswered = true;
+
+                    if (chatRole === 'A') {
+                        const lblBubbleAText = byId('lbl-chat-bubble-a-text');
+                        const lblBubbleBText = byId('lbl-chat-bubble-b-text');
+                        const rowBubbleB = byId('row-chat-bubble-b');
+                        const btnPlayB = byId('btn-bubble-play-b');
+
+                        lblBubbleAText.innerText = expectedText;
+                        rowBubbleB.style.display = 'flex';
+                        lblBubbleBText.innerText = curRound.bText;
+                        if (btnPlayB) btnPlayB.style.display = 'inline-flex';
+                    } else {
+                        renderSpeakerABubbleContent();
+                        renderSpeakerBBubbleContent();
+                    }
+
+                    const globalIndex = (chatRole === 'A') ? chatRoundIndex : (chatRounds.length + chatRoundIndex);
+                    if (globalIndex < totalChallengeQuestions - 1) {
+                        const nextBtn = byId('btn-chat-next');
+                        if (nextBtn) nextBtn.style.display = 'inline-block';
+                    } else {
+                        byId('btn-finish-chat').style.display = 'block';
+                    }
+                }
+
+                const evalBtn = byId('btn-chat-submit-speech-eval');
+                if (evalBtn) evalBtn.style.display = 'none';
+                return;
+            }
+
+            const isWord = (currentConfig.mode === 'word_shadow');
+            const currentQ = isWord ? wordQuestions[wordIndex] : questions[currentIndex];
+            const targetText = currentQ ? (currentQ.text || "") : "";
+            const scoreBadge = isWord ? byId('lbl-word-shadow-score') : byId('lbl-score');
+
+            const evalResult = isSpeechPass(targetText, lastRecognizedSpeechText, currentQ);
+            const recognizedElem = isWord ? byId('lbl-word-shadow-recognized-text') : byId('lbl-recognized-text');
+            if (recognizedElem) recognizedElem.innerHTML = evalResult.html;
+
+            if (evalResult.pass) {
+                scoreBadge.innerText = getRandomPassPraise();
+                scoreBadge.style.color = "#58cc02";
+
+                if (isWord) {
+                    const targetTextElem = byId('lbl-word-shadow-target-text');
+                    targetTextElem.innerText = currentQ.text || "";
+                    targetTextElem.style.visibility = "visible";
+
+                    if (activeChallengeType === 'timed') {
+                        const playAudioBtn = byId('btn-word-shadow-play-audio');
+                        if (playAudioBtn) playAudioBtn.style.display = 'inline-flex';
+                        playWordAudio();
+                    }
+                    markQuestionAnswered(wordIndex);
+                } else {
+                    if (isSentenceChallengeMode) {
+                        revealShadowAnswer();   // 作答後自動顯示正確答案與翻譯
+                    } else {
+                        // 句子跟讀入門與練習模式：比對通過後仍顯示中文翻譯
+                        const targetTextElem = byId('lbl-target-text');
+                        targetTextElem.innerText = currentQ.text || "";
+                        targetTextElem.style.visibility = "visible";
+
+                        const transElem = byId('lbl-translation');
+                        if (transElem) {
+                            transElem.innerText = currentQ.translation || "";
+                            transElem.style.display = 'block';
+                        }
+                    }
+                    markQuestionAnswered(currentIndex);
+                }
+            } else {
+                scoreBadge.innerHTML = getRandomFailNotice();
+                scoreBadge.style.color = "#ff4b4b";
+
+                if (isWord) {
+                    const targetTextElem = byId('lbl-word-shadow-target-text');
+                    targetTextElem.innerText = currentQ.text || "";
+                    targetTextElem.style.visibility = "visible";
+                } else {
+                    if (isSentenceChallengeMode) {
+                        revealShadowAnswer();   // 作答後自動顯示正確答案與翻譯
+                    } else {
+                        // 句子跟讀入門與練習模式：比對未通過時仍顯示正解與翻譯供訂正
+                        const targetTextElem = byId('lbl-target-text');
+                        targetTextElem.innerText = currentQ.text || "";
+                        targetTextElem.style.visibility = "visible";
+
+                        const transElem = byId('lbl-translation');
+                        if (transElem) {
+                            transElem.innerText = currentQ.translation || "";
+                            transElem.style.display = 'block';
+                        }
+                    }
+                }
+
+                isCurrentQuestionAnswered = true;
+                if (isWord) {
+                    if (wordIndex < totalChallengeQuestions - 1) {
+                        const nextBtn = byId('btn-word-shadow-next');
+                        if (nextBtn) nextBtn.style.display = 'inline-block';
+                    } else {
+                        const finishBtn = byId('btn-finish-word-shadow');
+                        if (finishBtn) finishBtn.style.display = 'block';
+                    }
+                } else {
+                    if (currentIndex < totalChallengeQuestions - 1) {
+                        const nextBtn = byId('btn-next');
+                        if (nextBtn) nextBtn.style.display = 'inline-block';
+                    } else {
+                        const finishBtn = byId('btn-finish-shadow');
+                        if (finishBtn) finishBtn.style.display = 'block';
+                    }
+                }
+            }
+
+            const evalBtnId = isWord ? 'btn-word-shadow-submit-speech-eval' : 'btn-submit-speech-eval';
+            const evalBtn = byId(evalBtnId);
+            if (evalBtn) evalBtn.style.display = 'none';
+        }
+
+        function getActiveRecognizedLbl() {
+            const targetLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-recognized-text' :
+                                (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-recognized-text' : 'lbl-recognized-text';
+            return byId(targetLblId);
+        }
+
+        function getActiveScoreLbl() {
+            const scoreLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-score' :
+                               (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-score' : 'lbl-score';
+            return byId(scoreLblId);
+        }
+
+        function getActiveEvalBtn() {
+            const isWord = (currentConfig.mode === 'word_shadow');
+            return isWord ? byId('btn-word-shadow-submit-speech-eval') :
+                   (currentConfig.mode === 'sentence_chat') ? byId('btn-chat-submit-speech-eval') :
+                   byId('btn-submit-speech-eval');
+        }
+
+        function processRecognizedSpeechText(rawSpeech) {
+            let userSpeech = (rawSpeech || '').trim();
+            if (!userSpeech) return;
+
+            if (currentConfig.category === 'korean') {
+                const correctedKo = correctKoreanEnglishMishear(userSpeech);
+                if (correctedKo !== userSpeech) {
+                    userSpeech = correctedKo;
+                } else {
+                    const hasKorean = containsKorean(userSpeech);
+                    const isPureEnglish = /^[a-zA-Z0-9\s.,?!']+$/.test(userSpeech);
+                    if (!hasKorean && isPureEnglish) {
+                        const el = getActiveRecognizedLbl();
+                        if (el) el.innerHTML = `<span class='err-char-highlight'>${userSpeech}</span>`;
+                        const sc = getActiveScoreLbl();
+                        if (sc) {
+                            sc.innerHTML = "判定結果：<span style='color:#ef4444;'>請用韓文發音作答</span>";
+                        }
+                        return;
+                    }
+                }
+            }
+
+            lastRecognizedSpeechText = userSpeech;
+            const lbl = getActiveRecognizedLbl();
+            setText(lbl, userSpeech);
+
+            const evalBtn = getActiveEvalBtn();
+            if (evalBtn) evalBtn.style.display = 'block';
+        }
+
+        function initSpeechRecognition() {
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const lbl = getActiveRecognizedLbl();
+            const sc = getActiveScoreLbl();
+
+            if (!SpeechRecognition) {
+                isRecording = false;
+                isStartingRecording = false;
+                isToggling = false;
+                setRecordingButtons(false);
+                const isInAppBrowser = /(Line\/|FBAN|FBAV|Instagram|MicroMessenger|Messenger)/i.test(navigator.userAgent);
+                if (lbl) lbl.innerText = isInAppBrowser
+                    ? "目前的內建瀏覽器不支援語音辨識，請點右上角選單「以瀏覽器開啟」改用 Chrome 或 Safari，或點上方「改用打字作答」"
+                    : "此瀏覽器不支援語音辨識，請改用 Chrome 或 Safari，或點上方「改用打字作答」";
+                if (sc) {
+                    sc.innerText = "判定結果：此裝置不支援語音辨識";
+                    sc.style.color = "#ff4b4b";
+                }
+                return false;
+            }
+
+            if (window.isSecureContext === false && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+                isRecording = false;
+                isStartingRecording = false;
+                isToggling = false;
+                setRecordingButtons(false);
+                if (lbl) lbl.innerText = "需在 HTTPS 安全連線下才能使用麥克風";
+                return false;
+            }
+
+            stopSpeechRecognition();
+            stopAllAudioPlayback();
+
+            const rec = new SpeechRecognition();
+            recognition = rec;
+            rec.continuous = false;
+            rec.interimResults = true;
+            rec.maxAlternatives = 3;
+            rec.lang = getSpeechLocale();
+
+            rec.onstart = () => {
+                isStartingRecording = false;
+                isToggling = false;
+                isRecording = true;
+                setRecordingButtons(true);
+                const activeLbl = getActiveRecognizedLbl();
+                if (activeLbl) activeLbl.innerText = "聆聽中，請開始發音...";
+            };
+
+            rec.onresult = (event) => {
+                if (!event.results) return;
+                let finalTranscript = "";
+                let interimTranscript = "";
+
+                for (let i = event.resultIndex; i < event.results.length; i++) {
+                    const res = event.results[i];
+                    const alt = (res && res[0] && res[0].transcript) ? res[0].transcript : "";
+                    if (res.isFinal) {
+                        finalTranscript += alt;
+                    } else {
+                        interimTranscript += alt;
+                    }
+                }
+
+                const combined = (finalTranscript || interimTranscript).trim();
+                if (combined) {
+                    processRecognizedSpeechText(combined);
+                }
+            };
+
+            rec.onerror = (e) => {
+                const errCode = (e && e.error) ? e.error : 'unknown';
+                console.warn("語音辨識出錯:", errCode);
+                isStartingRecording = false;
+                isToggling = false;
+                isRecording = false;
+                setRecordingButtons(false);
+                stopMediaRecording();
+
+                let errMsg = "語音辨識發生錯誤，請再試一次";
+                if (errCode === 'service-not-allowed') {
+                    errMsg = "此裝置的語音辨識服務未開啟（iPhone 請到 設定 › 一般 › 鍵盤，開啟「啟用聽寫」與 Siri）";
+                } else if (errCode === 'not-allowed') {
+                    errMsg = "麥克風權限未開啟，請點網址列左側鎖頭 › 網站設定，允許麥克風後重新整理頁面";
+                } else if (errCode === 'audio-capture') {
+                    errMsg = "找不到可用的麥克風裝置，可改用「打字作答」";
+                } else if (errCode === 'no-speech') {
+                    errMsg = "未偵測到語音，請靠近麥克風再念一次";
+                } else if (errCode === 'network') {
+                    errMsg = "語音辨識網路連線異常，請確認網路狀態";
+                } else if (errCode === 'aborted') {
+                    errMsg = "錄音被系統中斷，請再點一次麥克風";
+                }
+
+                const activeLbl = getActiveRecognizedLbl();
+                if (activeLbl && !lastRecognizedSpeechText) {
+                    activeLbl.innerText = errMsg;
+                }
+            };
+
+            rec.onend = () => {
+                const wasRecording = isRecording;
+                isStartingRecording = false;
+                isToggling = false;
+                isRecording = false;
+                setRecordingButtons(false);
+                stopMediaRecording();
+
+                const activeLbl = getActiveRecognizedLbl();
+                if (wasRecording && !lastRecognizedSpeechText && activeLbl && activeLbl.innerText === "聆聽中，請開始發音...") {
+                    activeLbl.innerText = "未辨識到內容，請再錄音一次";
+                }
+            };
+
+            return true;
+        }
+

@@ -1,0 +1,326 @@
+/*
+ * answer-layout.js — 語音/打字作答版面、字體自動縮放與結果區同步（延遲載入）
+ * 這裡的 MutationObserver/ResizeObserver 會合併到同一幀，避免連續強制重排。
+ */
+
+        /* ===== 作答方式：語音 / 打字（錄音關卡共用） ===== */
+        let answerInputMode = 'voice';
+        (function initAnswerInputMode() {
+            let saved = null;
+            try { saved = localStorage.getItem('preferred_answer_mode'); } catch (e) {}
+            if (saved === 'type' || saved === 'voice') {
+                answerInputMode = saved;
+            } else if (!(window.SpeechRecognition || window.webkitSpeechRecognition)) {
+                answerInputMode = 'type';   // 此裝置不支援語音辨識，預設直接用打字
+            }
+        })();
+
+        /* 固定版面：文字放不下時自動縮小字體；沒內容的位置自動隱藏分隔線與結果區；重置鈕只在需要時出現 */
+        const __slotMeta = new WeakMap();
+        function __getSlotMeta(slot) {
+            let meta = __slotMeta.get(slot);
+            if (!meta) {
+                meta = {
+                    textEls: Array.from(slot.querySelectorAll('.target-text, .translation-text, .hint-text, #lbl-word-shadow-subtext, #lbl-word-choice-sub, #lbl-chat-bubble-a-text, #lbl-chat-bubble-b-text, #lbl-blocks-instruction-title')),
+                    transEls: Array.from(slot.querySelectorAll('.translation-text, .hint-text')),
+                    baseSizes: null,
+                    width: 0,
+                    observer: null
+                };
+                __slotMeta.set(slot, meta);
+            }
+            return meta;
+        }
+
+        function scheduleSlotFit(slot) {
+            scheduleFrame(slot, () => {
+                fitSlotText(slot);
+                syncSlotEmpty(slot);
+                const meta = __slotMeta.get(slot);
+                if (meta && meta.observer) meta.observer.takeRecords();
+            });
+        }
+
+        function fitSlotText(slot) {
+            if (!slot || !slot.clientHeight) return;
+            const meta = __getSlotMeta(slot);
+            const textEls = meta.textEls.filter(el => el.isConnected);
+            if (!textEls.length) return;
+
+            const width = slot.clientWidth;
+            if (!meta.baseSizes || Math.abs(width - meta.width) > 2) {
+                textEls.forEach(el => { if (el.style.fontSize) el.style.fontSize = ''; });
+                meta.baseSizes = textEls.map(el => parseFloat(getComputedStyle(el).fontSize) || 16);
+                meta.width = width;
+            }
+
+            const clientHeight = slot.clientHeight;
+            let scrollHeight = slot.scrollHeight;
+            if (scrollHeight <= clientHeight + 1) {
+                // 放得下時恢復原始字級；已經是原始字級就不寫 DOM。
+                textEls.forEach(el => { if (el.style.fontSize) el.style.fontSize = ''; });
+                return;
+            }
+
+            // 先用高度比例估算一次，通常一兩次就到位，避免舊版最多 14 次強制重排。
+            let scale = Math.max(0.55, Math.min(1, clientHeight / Math.max(scrollHeight, 1)));
+            for (let attempt = 0; attempt < 4; attempt++) {
+                textEls.forEach((el, index) => {
+                    const nextSize = Math.max(13, Math.floor(meta.baseSizes[index] * scale * 2) / 2);
+                    const nextValue = `${nextSize}px`;
+                    if (el.style.fontSize !== nextValue) el.style.fontSize = nextValue;
+                });
+                scrollHeight = slot.scrollHeight;
+                if (scrollHeight <= clientHeight + 1) break;
+                scale *= Math.max(0.82, Math.min(0.96, clientHeight / Math.max(scrollHeight, 1)));
+            }
+        }
+
+        function syncSlotEmpty(slot) {
+            if (!slot.classList.contains('sl-slot-trans')) return;
+            const meta = __getSlotMeta(slot);
+            const hasContent = meta.transEls.some(el => el.isConnected && el.style.display !== 'none' && el.textContent.trim());
+            setClass(slot, 'is-empty', !hasContent);
+        }
+
+        // 中文答案：練習 / 入門模式預設隱藏，按放大鏡才顯示；每換一題重新隱藏
+        let __peekCards = null;
+        function refreshPeekCards() {
+            const peekMode = (activeChallengeType === 'practice' || activeChallengeType === 'entry');
+            if (!__peekCards) __peekCards = Array.from(document.querySelectorAll('.sl-card[data-peek]'));
+            __peekCards.forEach(card => {
+                setClass(card, 'peek-mode', peekMode);
+                setClass(card, 'peek-open', false);
+            });
+        }
+        function togglePeek(btn) {
+            const card = btn ? btn.closest('.sl-card') : null;
+            if (card) card.classList.toggle('peek-open');
+        }
+
+        // 結果區：答題前整塊隱藏；只顯示有內容的那一行；同時更新「答題框 / 按鈕列 / 題目卡」的狀態
+        const __resultBoxMeta = new WeakMap();
+        function __getResultBoxMeta(box) {
+            let meta = __resultBoxMeta.get(box);
+            if (!meta) {
+                const root = box.closest('.shadow-layout') || document;
+                meta = {
+                    rec: box.querySelector('[id$="recognized-text"]'),
+                    score: box.querySelector('.score-badge'),
+                    label: box.querySelector('.rl-label'),
+                    ansRow: root.querySelector('.ans-row'),
+                    wcArea: root.querySelector('.wc-area'),
+                    actRow: root.querySelector('.act-row'),
+                    card: root.querySelector('.sl-card')
+                };
+                __resultBoxMeta.set(box, meta);
+            }
+            return meta;
+        }
+
+        function syncResultBox(box) {
+            if (!box) return;
+            const meta = __getResultBoxMeta(box);
+            const rec = meta.rec;
+            const score = meta.score;
+            const label = meta.label;
+            const recText = rec ? rec.textContent.trim() : '';
+            const scoreText = score ? score.textContent.trim() : '';
+            const recEmpty = !rec || recText === '' || recText === '-';
+            const scoreEmpty = !score || scoreText === '' || scoreText.indexOf('判定結果：--') === 0;
+            const scoreIsStatus = scoreText.indexOf('判定結果：') === 0;
+            const answered = !scoreEmpty && !scoreIsStatus;
+
+            if (rec && rec.parentElement) setDisplay(rec.parentElement, recEmpty ? 'none' : '');
+            if (score) setDisplay(score, scoreEmpty ? 'none' : '');
+            if (label) setText(label, document.body.dataset.answerMode === 'type' ? '你的答案：' : '辨識結果：');
+            const allEmpty = recEmpty && scoreEmpty;
+            setClass(box, 'is-empty', allEmpty);
+            if (meta.ansRow) {
+                setClass(meta.ansRow, 'result-empty', allEmpty);
+                setClass(meta.ansRow, 'is-answered', answered);
+                if (rec) setClass(meta.ansRow, 'is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
+            }
+            setClass(meta.wcArea, 'is-answered', answered);
+            setClass(meta.actRow, 'is-answered', answered);
+            setClass(meta.card, 'is-answered', answered);
+        }
+
+        function scheduleSyncResultBox(box) {
+            scheduleFrame(box, () => syncResultBox(box));
+        }
+
+        let __resultBoxes = null;
+        function syncAllResultBoxes() {
+            if (!__resultBoxes) __resultBoxes = Array.from(document.querySelectorAll('.shadow-layout .result-box'));
+            __resultBoxes.forEach(syncResultBox);
+        }
+
+        const ANSWER_MIC_BTN_IDS = [
+            'btn-start-record', 'btn-reset-shadow',
+            'btn-chat-start-record', 'btn-reset-chat',
+            'btn-word-shadow-start-record', 'btn-reset-word-shadow'
+        ];
+
+        function syncMicButtonsForAnswerMode() {
+            const isType = (answerInputMode === 'type');
+            ANSWER_MIC_BTN_IDS.forEach(id => {
+                const el = byId(id);
+                if (el) el.style.display = isType ? 'none' : 'inline-flex';
+            });
+        }
+
+        let __answerModeEls = null;
+        function applyAnswerModeUI() {
+            const isType = (answerInputMode === 'type');
+            const mode = isType ? 'type' : 'voice';
+            if (document.body.dataset.answerMode !== mode) document.body.dataset.answerMode = mode;
+            if (!__answerModeEls) {
+                __answerModeEls = {
+                    boxes: Array.from(document.querySelectorAll('.answer-typing-box')),
+                    toggles: Array.from(document.querySelectorAll('.btn-answer-mode-toggle')),
+                    submits: Array.from(document.querySelectorAll('.answer-submit-btn'))
+                };
+            }
+            __answerModeEls.boxes.forEach(box => {
+                setDisplay(box, isType ? 'flex' : 'none');
+                const input = box.querySelector('.answer-typing-input');
+                if (input && input.value) input.value = '';
+            });
+            __answerModeEls.toggles.forEach(btn => {
+                const icon = btn.querySelector('i');
+                const iconClass = isType ? 'fa-solid fa-microphone' : 'fa-solid fa-keyboard';
+                if (icon && icon.className !== iconClass) icon.className = iconClass;
+                const title = isType ? '改用語音作答' : '改用打字作答';
+                if (btn.title !== title) btn.title = title;
+            });
+            __answerModeEls.submits.forEach(btn => setDisplay(btn, isType ? 'flex' : 'none'));
+            syncAllResultBoxes();
+            syncMicButtonsForAnswerMode();
+        }
+
+        function getActiveTypedInput() {
+            const key = (currentConfig.mode === 'word_shadow') ? 'word-shadow' :
+                        (currentConfig.mode === 'sentence_chat') ? 'chat' : 'shadow';
+            return byId('input-answer-typed-' + key);
+        }
+
+        function toggleAnswerMode() {
+            stopSpeechRecognition();
+            answerInputMode = (answerInputMode === 'type') ? 'voice' : 'type';
+            try { localStorage.setItem('preferred_answer_mode', answerInputMode); } catch (e) {}
+
+            // 清掉尚未比對的語音結果
+            lastRecognizedSpeechText = "";
+            ['btn-submit-speech-eval', 'btn-word-shadow-submit-speech-eval', 'btn-chat-submit-speech-eval'].forEach(id => {
+                const el = byId(id);
+                if (el) el.style.display = 'none';
+            });
+            ['lbl-recognized-text', 'lbl-word-shadow-recognized-text', 'lbl-chat-recognized-text'].forEach(id => {
+                const el = byId(id);
+                if (el) el.innerText = '-';
+            });
+
+            applyAnswerModeUI();
+            if (answerInputMode === 'type') {
+                const input = getActiveTypedInput();
+                if (input) setTimeout(() => input.focus(), 80);
+            }
+        }
+
+        function submitTypedAnswer() {
+            const input = getActiveTypedInput();
+            const typed = input ? input.value.trim() : '';
+            if (!typed) {
+                if (input) input.focus();
+                return;
+            }
+
+            // 韓文關卡：純英文字母（沒有韓文）直接提示，與語音作答的規則一致
+            if (currentConfig.category === 'korean' && /[a-zA-Z]/.test(typed) && !containsKorean(typed)) {
+                showCoinToast("請用韓文作答喔");
+                return;
+            }
+
+            // 沿用語音作答的比對流程：把輸入文字當成辨識結果
+            lastRecognizedSpeechText = typed;
+            const lbl = getActiveRecognizedLbl();
+            if (lbl) lbl.innerText = typed;
+
+            evaluateUserSpeech();
+
+            // 送出後輸入框由「辨識結果」取代（同一個位置）
+            if (input) { input.blur(); input.value = ''; }
+            syncMicButtonsForAnswerMode();
+        }
+
+        async function toggleRecording() {
+            if (isToggling || isStartingRecording) return;
+            isToggling = true;
+
+            try {
+                if (isRecording) {
+                    stopSpeechRecognition();
+                } else {
+                    isStartingRecording = true;
+                    micGraceUntil = Date.now() + 10000;
+                    lastRecognizedSpeechText = "";
+                    revokeUserAudioUrl();
+                    resetSpeechEvalButtons();
+
+                    const ok = initSpeechRecognition();
+                    if (ok && recognition) {
+                        isRecording = true;
+                        document.querySelectorAll('.btn-record').forEach(b => b.classList.add('recording'));
+                        const activeLbl = getActiveRecognizedLbl();
+                        if (activeLbl) activeLbl.innerText = "正在啟動麥克風...";
+                        recognition.start();
+
+                        // 啟動保險：20 秒仍未開始錄音，自動復原按鈕，避免按鈕卡死無反應
+                        const startedRec = recognition;
+                        setTimeout(() => {
+                            if (recognition === startedRec && isStartingRecording) {
+                                stopSpeechRecognition();
+                                const l = getActiveRecognizedLbl();
+                                if (l) l.innerText = "麥克風啟動逾時，請確認已允許麥克風權限後再試一次";
+                            }
+                        }, 20000);
+                    } else {
+                        isStartingRecording = false;
+                    }
+                }
+            } catch (err) {
+                console.warn("切換錄音異常:", err);
+                stopSpeechRecognition();
+                const activeLbl = getActiveRecognizedLbl();
+                if (activeLbl) activeLbl.innerText = "無法啟動麥克風，請點擊右側重置鍵後再試";
+            } finally {
+                setTimeout(() => { isToggling = false; }, 300);
+            }
+        }
+        (function initShadowLayoutObservers() {
+            document.querySelectorAll('.shadow-layout .sl-slot-target, .shadow-layout .sl-slot-trans, .shadow-layout .sl-slot-sub, .shadow-layout .chat-slot').forEach(slot => {
+                const meta = __getSlotMeta(slot);
+                try {
+                    meta.observer = new MutationObserver(() => scheduleSlotFit(slot));
+                    meta.observer.observe(slot, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['style', 'class'] });
+                } catch (error) {}
+                try { new ResizeObserver(() => scheduleSlotFit(slot)).observe(slot); } catch (error) {}
+                syncSlotEmpty(slot);
+            });
+            document.querySelectorAll('.shadow-layout .result-box').forEach(box => {
+                try {
+                    new MutationObserver(() => scheduleSyncResultBox(box))
+                        .observe(box, { childList: true, characterData: true, subtree: true });
+                } catch (error) {}
+                syncResultBox(box);
+            });
+            document.querySelectorAll('.shadow-layout .btn-record').forEach(btn => {
+                const dock = btn.closest('.ans-row');
+                if (!dock) return;
+                try {
+                    new MutationObserver(() => setClass(dock, 'is-recording', btn.classList.contains('recording')))
+                        .observe(btn, { attributes: true, attributeFilter: ['class'] });
+                } catch (error) {}
+            });
+        })();
