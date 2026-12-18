@@ -5879,13 +5879,13 @@ document.getElementById('btn-google-login').onclick = async () => {
         const XP_REPEAT         = { practice: 5,  entry: 10, timed: 15 };
         const XP_REPEAT_OVER_3  = { practice: 1,  entry: 2,  timed: 5 };
         // 金幣：過關一 / 二 / 三顆星的獎勵（索引 = 星數）
-        const COIN_REWARD_BY_STARS = { practice: [0, 20, 30, 40], entry: [0, 20, 30, 40], timed: [0, 20, 30, 50] };
+        const COIN_REWARD_BY_STARS = { practice: [0, 5, 5, 10], entry: [0, 10, 10, 15], timed: [0, 15, 15, 20] };
         // 金幣：每次進入模式的花費
-        const COIN_ENTRY_COST   = { practice: 10, entry: 10, timed: 10 };
+        const COIN_ENTRY_COST   = { practice: 5, entry: 10, timed: 15 };
         // 尚未有金幣紀錄的帳號起始金幣：0（需先完成「關卡任務」賺取金幣，才能進入有入場費的模式）
-        const STARTING_COINS = 100;
+        const STARTING_COINS = 0;
         // 完成「關卡任務」（語法介紹 + 隨堂測驗全對）首次通關可獲得的金幣
-        const GRAMMAR_TASK_COIN_REWARD = 10;
+        const GRAMMAR_TASK_COIN_REWARD = 5;
         let lastEntryCoinCost = 0;   // 最近一次進入模式實際扣的金幣（結算視窗顯示用）
 
         function showCoinToast(message) {
@@ -6004,11 +6004,11 @@ document.getElementById('btn-google-login').onclick = async () => {
         }
 
         /* ===== 每日經濟：登入獎勵 / 每日任務 / 過關金幣上限（想調整數字，只要改這裡） ===== */
-        const DAILY_LOGIN_COINS = 100;          // 每日登入獎勵
-        const DAILY_CLEAR_COIN_CAP = 500;       // 每日「過關金幣」上限（超過後過關不再給金幣，入場費照扣）
-        const DAILY_CHEST_COINS = 50;          // 完成全部每日任務的寶箱獎勵
+        const DAILY_LOGIN_COINS = 10;          // 每日登入獎勵
+        const DAILY_CLEAR_COIN_CAP = 40;       // 每日「過關金幣」上限（超過後過關不再給金幣，入場費照扣）
+        const DAILY_CHEST_COINS = 10;          // 完成全部每日任務的寶箱獎勵
         const STREAK_MILESTONES = [            // 連續學習天數達標加碼
-            { days: 3, coins: 100 }, { days: 7, coins: 300 }, { days: 14, coins: 500 }, { days: 30, coins: 1000 }
+            { days: 3, coins: 15 }, { days: 7, coins: 30 }, { days: 14, coins: 50 }, { days: 30, coins: 100 }
         ];
         const DAILY_TASKS = [
             { id: 'runs',  field: 'runs',         icon: 'fa-flag-checkered', color: 'var(--duo-blue)',   title: '勤練習：完成 2 次關卡', hint: '不論幾顆星，完成就算！', target: 2,   reward: 10, kind: 'count' },
