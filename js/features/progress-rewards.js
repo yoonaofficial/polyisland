@@ -396,7 +396,28 @@
         async function ensureCoinEconomyMigration() {
             const ud = window.currentUserData;
             if (!ud) return;
-            if (!ud.skillV2) { ud.skillV2 = 1; if (typeof ud.skillScore === 'number' && ud.skillScore >= 1000) ud.skillScore -= 900; if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ skillScore: getSkillScore(ud), skillV2: 1 }, { merge: true }); } catch (e) {} } }
+            if (!ud.skillV2) {
+                ud.skillV2 = 1;
+                if (typeof ud.skillScore === 'number' && ud.skillScore >= 1000) ud.skillScore -= 900;
+                if (typeof ud.skillScore !== 'number') {
+                    // 舊玩家回溯：依已完成關卡與熟練摘要估算實力分，不讓老玩家從零開始
+                    ud.skillByLesson = ud.skillByLesson || {};
+                    let backfill = 0;
+                    const summaries = ud.lessonSummary || {};
+                    Object.keys(summaries).forEach(key => {
+                        const sm = summaries[key] || {};
+                        const ratio = sm.total ? Math.min(1, (sm.mastered || 0) / sm.total) : 0;
+                        const gain = Math.round(ratio * 30);
+                        if (gain > 0) { ud.skillByLesson[key] = gain; backfill += gain; }
+                    });
+                    (ud.completedLessons || []).forEach(key => {
+                        if (!summaries[key] && !ud.skillByLesson[key]) { ud.skillByLesson[key] = 20; backfill += 20; }
+                    });
+                    ud.skillScore = 100 + backfill;
+                }
+                ud.badgeLevel = computeBadgeLevel(ud);
+                if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ skillScore: getSkillScore(ud), skillV2: 1, skillByLesson: ud.skillByLesson || {}, badgeLevel: ud.badgeLevel }, { merge: true }); } catch (e) {} }
+            }
             if (ud.coinEconomyV2) return;
             ud.coinEconomyV2 = 1;
             if (typeof ud.coins === 'number' && isFinite(ud.coins)) ud.coins = ud.coins * 10;
