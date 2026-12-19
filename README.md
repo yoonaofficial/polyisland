@@ -1,33 +1,26 @@
-# 優娜多語大冒險 — 效能優化版
+# 優娜多語大冒險 — Ladder 效能優化版
 
-這是從上一版「15 個 JS 模組拆分版」再整理出的版本，目標是：
+這是把新版單檔 `index__5.html`（含單字列表、路線選擇、熱身、三階 Ladder、Boss、結算與地圖進度環）套用效能優化後，再依功能拆檔的版本，目標是：
 
 1. 首屏只載入地圖、帳號、進度需要的程式。
 2. 語音與各學習模式在使用者要進入時才延遲載入。
 3. 地圖與題目查詢改用索引，不再每次掃描全部題庫。
 4. 其他工程師或 AI 接手時，可以先看文件與函式索引，只開相關檔案，不必讀完整專案。
 
-## 先放回原專案檔案
+## 上傳 GitHub 前注意
 
-上傳給 Muse 的原始 HTML 只引用了下面兩個檔案，內容不在上傳檔裡。請把你原本專案的檔案放到對應位置：
+本包已包含你提供的 `js/firebase-config.js`，解壓後把**資料夾內容**上傳到 repository 根目錄，讓 `index.html` 在最外層。
 
-```text
-js/firebase-config.js
-js/alphabet-trace-data.js
-```
+`js/alphabet-trace-data.js` 沒有在這次上傳檔裡，本包不放假資料，避免覆蓋你 GitHub 上原本的檔案。請保留原本 repository 的這個檔案；若是全新 repository，請把原專案的它放到 `js/alphabet-trace-data.js`。沒有它時只有 0A 字母臨摹無法載入。
 
-另外，音效與圖片也沿用原專案路徑；若原專案有這些資料夾，請一併放回：
+圖片沿用原路徑；若原專案有，請保留或放回：
 
 ```text
-audio/correct.mp3
-audio/warning.mp3
-audio/win.mp3
-audio/lost.mp3
 images/avatar.png
 images/quit.png
 ```
 
-沒有 `firebase-config.js` 時，登入與雲端進度無法運作；沒有 `alphabet-trace-data.js` 時，0A 字母臨摹無法載入。
+答對/答錯/過關/沒過關音效已內嵌在 `js/services/audio.js`，不需要 `audio/*.mp3`。
 
 ## 資料夾怎麼看
 
@@ -40,6 +33,7 @@ js/features/                       地圖、個人頁、進度與各學習模式
 js/app/                            關卡流程與程式啟動/閒置處理
 docs/ARCHITECTURE.md               模組地圖、資料流、改功能要去哪
 docs/PERFORMANCE.md                本次優化內容與後續量測方式
+docs/SECURITY.md                   金鑰、GitHub 與 Firebase 安全防護
 docs/FUNCTION_INDEX.md             函式 → 檔案索引，可直接搜尋
 tools/check-project.mjs            語法、引用、onclick 入口檢查
 ```
@@ -54,6 +48,7 @@ tools/check-project.mjs            語法、引用、onclick 入口檢查
 - 改語音辨識/評分：`js/services/speech-recognition.js`
 - 改作答版面、字體縮放、打字/語音切換：`js/features/answer-layout.js`
 - 改單一玩法：到 `js/features/` 找同名檔案，例如 `grammar.js`、`word.js`、`trace.js`
+- 改三階 Ladder、熱身、Boss、提示點、單字列表/路線選擇：`js/features/ladder.js`
 
 ## 檢查專案
 
@@ -63,7 +58,7 @@ tools/check-project.mjs            語法、引用、onclick 入口檢查
 node tools/check-project.mjs
 ```
 
-它會檢查 JS 語法、`index.html` 與延遲載入清單的檔案引用、HTML `onclick` 是否找得到對應函式，並列出首屏/延遲載入大小。缺少原專案的 `firebase-config.js` 或 `alphabet-trace-data.js` 時會顯示警告，不會假裝通過。
+它會檢查 JS 語法、`index.html` 與延遲載入清單的檔案引用、HTML `onclick` 是否找得到對應函式，並列出首屏/延遲載入大小。缺少原專案的 `alphabet-trace-data.js` 時會顯示警告，不會假裝通過。
 
 ## 重要約定
 

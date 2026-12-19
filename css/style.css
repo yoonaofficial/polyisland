@@ -1,4 +1,3 @@
-
         :root {
             --duo-green: #58cc02;
             --duo-green-shadow: #46a302;
@@ -1637,6 +1636,62 @@
         .blk-layout #area-block-type-mode { position: absolute; top: 0; left: 0; right: 0; height: 76px; }
         .blk-layout #input-block-typed { width: 100%; max-width: none; height: 76px; margin: 0; padding: 0 14px; box-sizing: border-box; font-size: 1.2rem; border-radius: 14px; }
         .blk-layout .blk-stage > .result-box { position: absolute; top: 0; left: 0; right: 0; height: 76px; z-index: 5; }
+
+        /* ===== LADDER:START ===== 單關三階學習模式 ===== */
+        :root { --ld-tan: #d9ad76; --ld-tan-dark: #b98a4e; --ld-tan-text: #8a5a1f; }
+        /* 單字列表頁 */
+        .ld-list-head { display: flex; align-items: center; gap: 10px; padding: 4px 2px 10px 2px; }
+        .ld-back-btn { width: 38px; height: 38px; flex-shrink: 0; border: none; border-radius: 50%; background: #f1f5f9; color: #475569; font-size: 1rem; cursor: pointer; }
+        .ld-list-title { font-size: 1.15rem; font-weight: 900; color: #1e293b; }
+        .ld-list-sub { font-size: 0.8rem; color: #94a3b8; font-weight: 800; margin-top: 2px; }
+        .ld-word-list { background: #ffffff; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06); }
+        .ld-word-row { display: flex; align-items: center; gap: 4px; padding: 14px 8px 14px 18px; border-bottom: 1px solid #e5e7eb; }
+        .ld-word-row:last-child { border-bottom: none; }
+        .ld-w-main { flex: 1; min-width: 0; }
+        .ld-w-text { font-size: 1.25rem; font-weight: 800; color: #4b5563; word-break: break-word; }
+        .ld-w-mean { margin-top: 4px; font-size: 0.95rem; color: #8b95a1; line-height: 1.4; }
+        .ld-icon-btn { width: 46px; height: 46px; flex-shrink: 0; border: none; background: transparent; color: var(--ld-tan); font-size: 1.5rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+        .ld-icon-btn.on { color: var(--ld-tan-dark); }
+        .ld-icon-btn:active { transform: scale(0.9); }
+        .ld-list-bar { position: sticky; bottom: 0; display: flex; align-items: center; gap: 16px; margin-top: 10px; padding: 14px 6px 16px 6px; background: linear-gradient(to top, #ffffff 80%, rgba(255, 255, 255, 0)); }
+        .ld-cards-btn { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 56px; border: none; background: transparent; color: var(--ld-tan-text); font-size: 0.85rem; font-weight: 900; cursor: pointer; }
+        .ld-cards-icon { width: 34px; height: 34px; border: 3px solid var(--ld-tan); border-radius: 8px; color: var(--ld-tan); font-size: 1.2rem; font-weight: 900; display: flex; align-items: center; justify-content: center; }
+        .ld-start-btn { flex: 1; height: 56px; border: none; border-radius: 999px; background: var(--ld-tan); color: #ffffff; font-size: 1.25rem; font-weight: 900; letter-spacing: 0.05em; cursor: pointer; box-shadow: 0 4px 0 var(--ld-tan-dark); }
+        .ld-start-btn:active { transform: translateY(3px); box-shadow: none; }
+        /* 路線選擇 */
+        .ld-route-card { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; box-sizing: border-box; border: 2px solid #e2e8f0; border-bottom-width: 4px; border-radius: 16px; background: #ffffff; text-align: left; cursor: pointer; }
+        .ld-route-card:active { transform: translateY(2px); border-bottom-width: 2px; }
+        .ld-route-ico { width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%; color: #ffffff; font-size: 1.3rem; display: flex; align-items: center; justify-content: center; }
+        .ld-route-name { font-size: 1.05rem; font-weight: 900; color: #1e293b; }
+        .ld-route-desc { margin-top: 2px; font-size: 0.8rem; font-weight: 700; color: #64748b; line-height: 1.5; }
+        /* 作答畫面：階級小圓點、提示點標記 */
+        .ld-stage-dots { position: absolute; top: 15px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; z-index: 2; }
+        .ld-stage-dots i { display: block; width: 10px; height: 10px; border-radius: 50%; background: #e2e8f0; transition: background 0.25s, transform 0.25s; }
+        .ld-stage-dots i.on.s1 { background: #38bdf8; }
+        .ld-stage-dots i.on.s2 { background: #4ade80; }
+        .ld-stage-dots i.on.s3 { background: #fbbf24; transform: scale(1.15); }
+        .ld-stage-dots.boss i.on { background: #f59e0b; }
+        .sl-card.ld-paid-audio:not(.is-answered) .sl-listen-btn::after,
+        .sl-card.ld-paid-peek:not(.is-answered) .sl-peek-btn::after {
+            content: "1"; position: absolute; right: -4px; top: -4px; min-width: 15px; height: 15px; padding: 0 2px; box-sizing: border-box;
+            border-radius: 999px; background: #f59e0b; color: #ffffff; font-size: 0.65rem; font-weight: 900; line-height: 15px; text-align: center;
+        }
+        .shadow-layout .sl-listen-btn, .shadow-layout .sl-peek-btn { overflow: visible; }
+        /* 熱身 / 教學卡 */
+        .ld-card-actions { display: flex; gap: 10px; margin-top: 14px; }
+        .ld-card-actions .btn-3d { flex: 1; padding: 13px; font-size: 1.05rem; }
+        .ld-skip-btn { border: none; background: transparent; color: #94a3b8; font-size: 0.9rem; font-weight: 800; cursor: pointer; padding: 6px 10px; }
+        /* 結算視窗 */
+        .ld-settle-extra { margin-top: 8px; padding-top: 8px; border-top: 1px dashed #e2e8f0; font-size: 0.85rem; font-weight: 800; color: #64748b; line-height: 1.8; text-align: left; }
+        /* 主地圖：熟練進度環（金＝已熟練、綠＝第 2 階、藍＝第 1 階、灰＝未學）*/
+        .ld-ring {
+            position: absolute; top: -7px; left: 50%; width: 82px; height: 82px; margin-left: -41px; border-radius: 50%; pointer-events: none; z-index: 0;
+            background: conic-gradient(#fbbf24 0 var(--ld-g, 0%), #4ade80 var(--ld-g, 0%) var(--ld-g2, 0%), #38bdf8 var(--ld-g2, 0%) var(--ld-g3, 0%), #e5e7eb var(--ld-g3, 0%) 100%);
+            -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+            mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+        }
+        .candy-node-btn { z-index: 1; }
+        /* ===== LADDER:END ===== */
         @keyframes pulse { 0%{transform: scale(1);} 50%{transform: scale(1.08);} 100%{transform: scale(1);} }
 
         .btn-mic-reset {
@@ -1915,3 +1970,6 @@
                 animation: none !important;
             }
         }
+
+        /* Ladder 單字列表：文字靠左，收藏/發音按鈕固定在右側。 */
+        .ld-w-main { text-align: left; }

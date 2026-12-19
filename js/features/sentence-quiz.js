@@ -78,6 +78,7 @@
                 if (activeChallengeType === 'timed') startChallengeTimer('blocks');
             }
 
+            if (ladderSession.active) { ladderBegin(); return; }   // 階梯式：由引擎接手出題
             currentIndex = 0;
             if (questions.length > 0) displayQuestion(); else alert("該關卡尚無練習題目！");
         }
@@ -249,7 +250,7 @@ function displayQuestion() {
                 renderBlocks();
                 switchBlockInputMode(blockInputMode);
                 
-                playBlockAudio();
+                playBlockAudio('auto');
             }
         }
 
@@ -482,19 +483,22 @@ function displayQuestion() {
             renderBlocks();
         }
 
-        function playBlockAudio() {
+        function playBlockAudio(kind) {
+            if (ladderSession.active && !ladderAuthorizeAudio(kind)) return;
             const q = questions[currentIndex];
             if (!q) return;
             const textToSpeak = (q.voice && q.voice.trim()) ? q.voice : q.fullText;
             playAudioOrTTS(q.audioUrl, textToSpeak, (normalizeLevelStr(currentConfig.level) === '0A') ? 1.0 : 0.85);
         }
 
-        function playAudio() {
+        function playAudio(kind) {
+            if (ladderSession.active && !ladderAuthorizeAudio(kind)) return;
             const q = questions[currentIndex];
             if (q) playAudioOrTTS(q.audioUrl, q.text, 0.85);
         }
 
         function nextQuestion() { 
+            if (ladderSession.active) return ladderAdvance();
             if (currentIndex < questions.length - 1) { 
                 currentIndex++; 
                 displayQuestion(); 

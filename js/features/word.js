@@ -73,10 +73,12 @@
                 goToStep('step-quiz-word-choice');
                 if (activeChallengeType === 'timed') startChallengeTimer('word-choice');
             }
+            if (ladderSession.active) { ladderBegin(); return; }   // 階梯式：由引擎接手出題
             displayWordQuestion();
         }
 
-        function playWordAudio() {
+        function playWordAudio(kind) {
+            if (ladderSession.active && !ladderAuthorizeAudio(kind)) return;
             const item = wordQuestions[wordIndex];
             if (!item) return;
             playAudioOrTTS(item.audio_url, item.text, 0.85);
@@ -126,7 +128,7 @@
                 byId('lbl-word-shadow-recognized-text').innerText = "-";
                 byId('lbl-word-shadow-score').innerText = "判定結果：--";
                 byId('lbl-word-shadow-score').style.color = "#58cc02";
-                if (activeChallengeType !== 'timed') playWordAudio();
+                if (activeChallengeType !== 'timed') playWordAudio('auto');
 
             } else {
                 byId('lbl-word-choice-progress').innerText = `${wordIndex + 1} / ${wordQuestions.length}`;
@@ -266,7 +268,7 @@
                     choicesContainer.replaceChildren(fragment);
                 }
 
-                playWordAudio();
+                playWordAudio('auto');
             }
         }
 
@@ -389,6 +391,7 @@
         }
 
         function nextWordQuestion() { 
+            if (ladderSession.active) return ladderAdvance();
             if (wordIndex < wordQuestions.length - 1) { 
                 wordIndex++; 
                 displayWordQuestion(); 

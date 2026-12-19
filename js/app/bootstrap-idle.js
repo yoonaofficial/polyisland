@@ -69,7 +69,7 @@
             markMeaningfulAction();
             ensureActiveTimeTracking();
 
-            if (activeChallengeType === 'timed') {
+            if (activeChallengeType === 'timed' && !ladderSession.active) {
                 const targetKey = (currentConfig.mode === 'word_shadow') ? 'word-shadow' :
                                   (currentConfig.mode === 'word_choice') ? 'word-choice' :
                                   (currentConfig.mode === 'sentence_chat') ? 'chat' :

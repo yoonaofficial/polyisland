@@ -281,7 +281,21 @@
 
                 let passType = null;
                 let passStars = 0;
-                if (task.mode === 'trace') {
+                // 新版「階梯式」挑戰紀錄優先：1 星藍、2 星綠、3 星黃
+                if (LADDER_MODES.includes(task.mode)) {
+                    let ldBest = 0;
+                    ['ladder', 'ladderd'].forEach(type => {
+                        const record = getRecord(task.lesson, task.mode, type);
+                        if (record && record.stars > ldBest) ldBest = record.stars;
+                    });
+                    if (ldBest > 0) {
+                        passType = ldBest >= 3 ? 'timed' : (ldBest === 2 ? 'entry' : 'practice');
+                        passStars = ldBest;
+                    }
+                }
+                if (passType) {
+                    // 已由階梯式紀錄決定
+                } else if (task.mode === 'trace') {
                     const record = getRecord(task.lesson, task.mode, 'practice');
                     if (record && record.stars > 0) { passType = 'practice'; passStars = record.stars; }
                 } else if (task.mode !== 'grammar') {
@@ -293,6 +307,16 @@
                 if (!passType && isCompleted) passType = 'practice';
 
                 const nodePassClass = passType ? `pass-${passType}` : '';
+                let ringHtml = '';
+                if (LADDER_MODES.includes(task.mode) && window.currentUserData && window.currentUserData.lessonSummary) {
+                    const sm = window.currentUserData.lessonSummary[ladderLessonKey(task.lesson, task.mode, unitId)];
+                    if (sm && sm.n > 0) {
+                        const pg = Math.round(((sm.m || 0) + (sm.c3 || 0)) / sm.n * 100);
+                        const pg2 = Math.min(100, pg + Math.round((sm.c2 || 0) / sm.n * 100));
+                        const pg3 = Math.min(100, pg2 + Math.round((sm.c1 || 0) / sm.n * 100));
+                        ringHtml = `<span class="ld-ring" style="--ld-g:${pg}%; --ld-g2:${pg2}%; --ld-g3:${pg3}%;"></span>`;
+                    }
+                }
                 let starsHtml = '';
                 if (passType && passStars > 0) {
                     starsHtml = `<span class="candy-node-stars">${[1, 2, 3].map(n => `<i class="fa-solid fa-star ${n <= passStars ? 'on' : 'off'}"></i>`).join('')}</span>`;
@@ -305,6 +329,7 @@
                 row.innerHTML = `
                     <div style="position: relative; display: flex; flex-direction: column; align-items: center;">
                         ${isCurrent ? '<img loading="lazy" decoding="async" src="images/avatar.png" onerror="this.onerror=null; this.src=\'https://api.dicebear.com/7.x/bottts/svg?seed=Yoona\';" class="node-avatar-badge" alt="Player">' : ''}
+                        ${ringHtml}
                         <button class="candy-node-btn ${nodePassClass} ${isCompleted ? 'completed' : ''} ${isCurrent ? 'current' : ''}"
                                 data-mode="${task.mode}"
                                 onclick="promptSelectModeType('${task.unitId}', '${task.lesson}', '${task.mode}', '${task.title}')">
@@ -407,6 +432,7 @@
 
             stopSpeechRecognition();
             revokeUserAudioUrl();
+            if (stepId === 'step-lesson' && ladderSession.active) ladderAbort();   // 中途離開：存檔並結束階梯模式
             if (!stepId.startsWith('step-quiz-') && stepId !== 'step-grammar') clearIdleTimer();
             closeGearDropdowns();
 

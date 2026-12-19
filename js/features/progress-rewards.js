@@ -359,13 +359,13 @@
 
         /* ===== 經驗值 / 金幣規則（想調整數字，只要改這裡） ===== */
         // 經驗值：第一次通過 / 重複刷題（第 1~3 次）/ 重複刷題超過 3 次（第 4 次起）
-        const XP_FIRST_PASS     = { practice: 15, entry: 30, timed: 55 };
-        const XP_REPEAT         = { practice: 5,  entry: 10, timed: 15 };
-        const XP_REPEAT_OVER_3  = { practice: 1,  entry: 2,  timed: 5 };
+        const XP_FIRST_PASS     = { practice: 15, entry: 30, timed: 55, ladder: 40, ladderd: 40 };
+        const XP_REPEAT         = { practice: 5,  entry: 10, timed: 15, ladder: 10, ladderd: 10 };
+        const XP_REPEAT_OVER_3  = { practice: 1,  entry: 2,  timed: 5, ladder: 3, ladderd: 3 };
         // 金幣：過關一 / 二 / 三顆星的獎勵（索引 = 星數）
-        const COIN_REWARD_BY_STARS = { practice: [0, 5, 5, 10], entry: [0, 10, 10, 15], timed: [0, 15, 15, 20] };
+        const COIN_REWARD_BY_STARS = { practice: [0, 5, 5, 10], entry: [0, 10, 10, 15], timed: [0, 15, 15, 20], ladder: [0, 10, 15, 20], ladderd: [0, 15, 20, 25] };
         // 金幣：每次進入模式的花費
-        const COIN_ENTRY_COST   = { practice: 5, entry: 10, timed: 15 };
+        const COIN_ENTRY_COST   = { practice: 5, entry: 10, timed: 15, ladder: 10, ladderd: 10 };
         // 尚未有金幣紀錄的帳號起始金幣：0（需先完成「關卡任務」賺取金幣，才能進入有入場費的模式）
         const STARTING_COINS = 0;
         // 完成「關卡任務」（語法介紹 + 隨堂測驗全對）首次通關可獲得的金幣
@@ -428,7 +428,7 @@
 
         // 進入模式前先跳出確認視窗：玩家按「確定進入」才扣金幣並正式進入
         let pendingEntryPayment = null;
-        const ENTRY_MODE_NAMES = { practice: '練習模式', entry: '入門模式', timed: '挑戰模式' };
+        const ENTRY_MODE_NAMES = { practice: '練習模式', entry: '入門模式', timed: '挑戰模式', ladder: '關卡挑戰', ladderd: '關卡挑戰' };
 
         function requestEntryPayment(type, onProceed) {
             if (!currentUser || !window.currentUserData) { onProceed(); return; }
@@ -486,7 +486,7 @@
         }
 
         /* ===== 每日經濟：登入獎勵 / 每日任務 / 過關金幣上限（想調整數字，只要改這裡） ===== */
-        const DAILY_LOGIN_COINS = 10;          // 每日登入獎勵
+        const DAILY_LOGIN_COINS = 100;          // 每日登入獎勵
         const DAILY_CLEAR_COIN_CAP = 40;       // 每日「過關金幣」上限（超過後過關不再給金幣，入場費照扣）
         const DAILY_CHEST_COINS = 10;          // 完成全部每日任務的寶箱獎勵
         const STREAK_MILESTONES = [            // 連續學習天數達標加碼

@@ -107,6 +107,11 @@ const expectedDuplicates = new Set([
   'revokeUserAudioUrl',
   'refreshPeekCards',
   'openFlashcardStagePicker',
+  'ladderLessonKey', // 首屏輕量版與 ladder.js 完整版
+  'ladderRenderSettlement',
+  'ladderSupportNow',
+  'ladderAuthorizePeek',
+  'ladderAbort',
   'updateDisplay' // 兩個計時器函式內部的巢狀 helper，不是全域重複宣告
 ]);
 const unexpectedDuplicates = duplicates.filter(([name]) => !expectedDuplicates.has(name));

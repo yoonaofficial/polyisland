@@ -9,7 +9,7 @@
 `index.html` 最下方依序載入：
 
 1. Firebase SDK
-2. `js/firebase-config.js`（原專案檔案，需自行放回）
+2. `js/firebase-config.js`（本包已包含使用者提供的版本）
 3. `js/core/00-state-config.js`
 4. `js/core/01-performance.js`
 5. `js/core/02-utils.js`
@@ -33,8 +33,9 @@
 | shared | audio + speech-recognition + answer-layout |
 | grammar | shared + grammar |
 | trace | shared + alphabet-trace-data + trace |
-| word | shared + word |
-| sentence | shared + sentence-quiz |
+| ladder | ladder |
+| word | shared + ladder + word |
+| sentence | shared + ladder + sentence-quiz |
 | dialogue | shared + dialogue |
 | flashcard | audio + flashcard |
 | traceData | alphabet-trace-data |
@@ -61,6 +62,7 @@
 | `js/features/roadmap-navigation.js` | 地圖、程度/階段、Modal、畫面切換 | `renderAllLessonsForLevel`、`goToStep` |
 | `js/features/profile-leaderboard.js` | 個人頁、排行榜、好友、日曆 | `loadLeaderboardData`、`renderStreakCalendar` |
 | `js/features/settlement.js` | 結算視窗、煙火 | `launchSettlementModal` |
+| `js/features/ladder.js` | 單字列表、路線、熱身、三階排程、提示點、Boss、進度存檔 | `ladderHandleEntry`、`ladderBegin`、`ladderPickNext` |
 | `js/features/answer-layout.js` | 語音/打字版面、字體縮放、結果區 | `fitSlotText`、`applyAnswerModeUI` |
 | `js/features/flashcard.js` | 3D 單字卡 | `openFlashcardStagePicker` |
 | `js/features/grammar.js` | 語法教室與測驗 | `startGrammarChallenge` |
@@ -89,7 +91,9 @@ roadmap-navigation.renderAllLessonsForLevel() 用索引畫地圖
         ↓
 challenge-flow.promptSelectModeType() 預載模式
         ↓
-confirmLaunchMode() 確認模組載入後才扣金幣
+支援題型先載入 ladder.js → 單字列表/路線選擇；?ladder=0 或 ID 不合格回舊三模式
+        ↓
+ladderChooseRoute() / confirmLaunchMode() 確認模組載入後才扣金幣
         ↓
 selectLessonAndMode() 啟動對應 features/*.js
         ↓
@@ -137,6 +141,7 @@ findGrammarItem(level, unitId, lesson)
 | 麥克風、辨識結果、評分門檻 | `speech-recognition.js` |
 | 題目音檔、TTS 聲音、音效音量 | `audio.js` |
 | 字太長被裁切、結果區顯示、打字模式 | `answer-layout.js` |
+| 三階、熱身、Boss、提示點、單字列表/路線 | `ladder.js`（數字先改 `LADDER_*` 常數） |
 | 單一玩法規則 | 對應 `features/*.js` |
 | 全域狀態或 API 網址 | `00-state-config.js` |
 
@@ -172,6 +177,7 @@ findGrammarItem(level, unitId, lesson)
 | 答對給多少金幣/XP | `progress-rewards.js`、`challenge-flow.js`、`settlement.js` |
 | 語音評分門檻或星級 | `speech-recognition.js`、`02-utils.js`、`progress-rewards.js` |
 | 地圖新增一種關卡 | `roadmap-navigation.js`、`01-performance.js`、`challenge-flow.js`、對應 `features/*.js` |
+| Ladder 星級/進度環不更新 | `ladder.js` 存檔、`roadmap-navigation.js`、`challenge-flow.js` 結算 |
 | 新增題庫欄位或資料集 | `00-state-config.js`、`api-data.js`、`01-performance.js`、使用該資料的模式檔 |
 | 登入後進度或課程權限 | `auth-account.js`、`progress-rewards.js`、`roadmap-navigation.js` |
 

@@ -76,6 +76,7 @@
         function launchSettlementModal(data) {
             const { finalScore, starInfo, elapsedSeconds, bestTime, accuracy, gainedXp, gainedCoins, entryCost, coinCapNote, globalBest } = data;
             const starsCount = starInfo.stars;
+            ladderRenderSettlement(data.ladder);
 
             playSfx(starsCount >= 1 ? 'win' : 'lost');   // 過關 / 沒過關音效
 

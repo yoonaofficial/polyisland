@@ -86,7 +86,8 @@
         // 中文答案：練習 / 入門模式預設隱藏，按放大鏡才顯示；每換一題重新隱藏
         let __peekCards = null;
         function refreshPeekCards() {
-            const peekMode = (activeChallengeType === 'practice' || activeChallengeType === 'entry');
+            let peekMode = (activeChallengeType === 'practice' || activeChallengeType === 'entry');
+            if (ladderSession.active && ladderSession.current) peekMode = peekMode && ladderSupportNow().peek !== 'off';
             if (!__peekCards) __peekCards = Array.from(document.querySelectorAll('.sl-card[data-peek]'));
             __peekCards.forEach(card => {
                 setClass(card, 'peek-mode', peekMode);
@@ -95,7 +96,10 @@
         }
         function togglePeek(btn) {
             const card = btn ? btn.closest('.sl-card') : null;
-            if (card) card.classList.toggle('peek-open');
+            if (card) {
+                if (ladderSession.active && !ladderAuthorizePeek(card)) return;
+                card.classList.toggle('peek-open');
+            }
         }
 
         // 結果區：答題前整塊隱藏；只顯示有內容的那一行；同時更新「答題框 / 按鈕列 / 題目卡」的狀態

@@ -302,12 +302,14 @@ const FEATURE_MODULES = {
         'js/services/audio.js',
         'js/services/speech-recognition.js',
         'js/features/answer-layout.js',
+        'js/features/ladder.js',
         'js/features/word.js'
     ],
     sentence: [
         'js/services/audio.js',
         'js/services/speech-recognition.js',
         'js/features/answer-layout.js',
+        'js/features/ladder.js',
         'js/features/sentence-quiz.js'
     ],
     dialogue: [
@@ -315,6 +317,9 @@ const FEATURE_MODULES = {
         'js/services/speech-recognition.js',
         'js/features/answer-layout.js',
         'js/features/dialogue.js'
+    ],
+    ladder: [
+        'js/features/ladder.js'
     ],
     flashcard: [
         'js/services/audio.js',
@@ -398,3 +403,19 @@ var playSfx = function () {};
 var stopSpeechRecognition = function () {};
 var revokeUserAudioUrl = function () {};
 var refreshPeekCards = function () {};
+
+/*
+ * Ladder 延遲載入前的輕量狀態/stub。
+ * 地圖進度環、結算與畫面切換在首屏就可能讀到這些名稱；
+ * 真正的 features/ladder.js 載入後會覆蓋同名函式並重置 ladderSession。
+ */
+var LADDER_ENABLED = !/[?&]ladder=0(&|$)/.test(location.search);
+var LADDER_MODES = ['shadow', 'word_shadow', 'word_choice', 'blocks'];
+var ladderSession = { active: false, current: null, phase: 'idle' };
+var ladderRenderSettlement = function () {};
+var ladderSupportNow = function () { return { audio: 'free', peek: 'free', auto: false }; };
+var ladderAuthorizePeek = function () { return true; };
+var ladderAbort = function () {};
+function ladderLessonKey(lesson, mode, unitId) {
+    return `${currentConfig.category}_${currentConfig.level}_${unitId || currentConfig.unit_id}_${lesson}_${mode}`;
+}

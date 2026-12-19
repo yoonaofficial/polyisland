@@ -37,6 +37,24 @@
                 return;
             }
 
+            if (LADDER_ENABLED && LADDER_MODES.includes(mode)) {
+                preloadFeatureForMode(mode);
+                ensureFeature('ladder').then(() => {
+                    if (!ladderHandleEntry(unitId, lesson, mode, label)) {
+                        pendingLesson = lesson;
+                        pendingMode = mode;
+                        openOldModeTypeModal(unitId, lesson, mode, label);
+                    }
+                }).catch(error => {
+                    console.error(error);
+                    alert('關卡載入失敗，請確認網路後再試一次。');
+                });
+                return;
+            }
+            openOldModeTypeModal(unitId, lesson, mode, label);
+        }
+
+        function openOldModeTypeModal(unitId, lesson, mode, label) {
             pendingLesson = lesson;
             pendingMode = mode;
             byId('lbl-mode-dialog-title').innerText = `${label} - 模式選擇`;
@@ -244,6 +262,7 @@ async function triggerBottomGrammarAction() {
         }
 
         function markQuestionAnswered(qIndex) {
+            if (ladderSession.active) ladderMarkPassed();
             isCurrentQuestionAnswered = true;
             if (!passedSubQuestions.has(qIndex)) {
                 passedSubQuestions.add(qIndex);
@@ -271,11 +290,11 @@ async function triggerBottomGrammarAction() {
             stopSpeechRecognition();
             stopChallengeTimer();
 
-            const finalScore = Math.min(100, Math.round(passedSubQuestions.size * pointsPerQuestion));
+            const finalScore = ladderSession.active ? ladderFinalScore() : Math.min(100, Math.round(passedSubQuestions.size * pointsPerQuestion));
             const starInfo = calculateStars(finalScore);
 
             // 答題率 = 答對題數 ÷ 總題數
-            const accuracyPercent = (totalChallengeQuestions > 0)
+            const accuracyPercent = ladderSession.active ? ladderMasteryPercent() : (totalChallengeQuestions > 0)
                 ? Math.round(Math.min(passedSubQuestions.size, totalChallengeQuestions) / totalChallengeQuestions * 100)
                 : finalScore;
 
@@ -314,6 +333,7 @@ async function triggerBottomGrammarAction() {
             let coinCapNote = '';
             if (isPassedStar && currentUser && window.currentUserData) {
                 gainedXp = calcPassXp(activeChallengeType, result.priorPassCount);
+                if (ladderSession.active) gainedXp += ladderSession.fluentXp || 0;
                 const rawCoins = calcPassCoins(activeChallengeType, result.starInfo.stars);
 
                 // 每日過關金幣上限
@@ -343,8 +363,10 @@ async function triggerBottomGrammarAction() {
                 gainedCoins: gainedCoins,
                 entryCost: lastEntryCoinCost,
                 coinCapNote: coinCapNote,
-                globalBest: globalBest
+                globalBest: globalBest,
+                ladder: ladderSession.active ? ladderSettlementInfo() : null
             });
+            if (ladderSession.active) ladderPostFinish();
         }
 
         async function finishGrammarTask() {
