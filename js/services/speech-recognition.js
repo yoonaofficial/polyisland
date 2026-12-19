@@ -4,45 +4,39 @@
  * 作答版面/打字模式在 features/answer-layout.js。
  */
 
-            let __recordButtons = null;
-            function setRecordingButtons(recording) {
-                if (!__recordButtons) __recordButtons = Array.from(document.querySelectorAll('.btn-record'));
-                __recordButtons.forEach(btn => setClass(btn, 'recording', recording));
-            }
-
             function hideRecordingControls() {
                 const activeMode = currentConfig.mode;
                 if (activeMode === 'sentence_chat') {
-                    const recBtn = byId('btn-chat-start-record');
-                    const resetBtn = byId('btn-reset-chat');
+                    const recBtn = document.getElementById('btn-chat-start-record');
+                    const resetBtn = document.getElementById('btn-reset-chat');
                     if (recBtn) recBtn.style.display = 'none';
                     if (resetBtn) resetBtn.style.display = 'none';
                 } else if (activeMode === 'word_shadow') {
-                    const recBtn = byId('btn-word-shadow-start-record');
-                    const resetBtn = byId('btn-reset-word-shadow');
+                    const recBtn = document.getElementById('btn-word-shadow-start-record');
+                    const resetBtn = document.getElementById('btn-reset-word-shadow');
                     if (recBtn) { recBtn.style.display = 'inline-flex'; recBtn.disabled = false; }
                     if (resetBtn) resetBtn.style.display = 'inline-flex';
                 } else if (activeMode === 'shadow') {
-                    const recBtn = byId('btn-start-record');
-                    const resetBtn = byId('btn-reset-shadow');
+                    const recBtn = document.getElementById('btn-start-record');
+                    const resetBtn = document.getElementById('btn-reset-shadow');
                     if (recBtn) recBtn.style.display = 'none';
                     if (resetBtn) resetBtn.style.display = 'none';
                 }
             }
 
             function restoreRecordingControls() {
-                const recBtnShadow = byId('btn-start-record');
-                const resetBtnShadow = byId('btn-reset-shadow');
+                const recBtnShadow = document.getElementById('btn-start-record');
+                const resetBtnShadow = document.getElementById('btn-reset-shadow');
                 if (recBtnShadow) { recBtnShadow.style.display = 'inline-flex'; recBtnShadow.disabled = false; }
                 if (resetBtnShadow) resetBtnShadow.style.display = 'inline-flex';
 
-                const recBtnChat = byId('btn-chat-start-record');
-                const resetBtnChat = byId('btn-reset-chat');
+                const recBtnChat = document.getElementById('btn-chat-start-record');
+                const resetBtnChat = document.getElementById('btn-reset-chat');
                 if (recBtnChat) { recBtnChat.style.display = 'inline-flex'; recBtnChat.disabled = false; }
                 if (resetBtnChat) resetBtnChat.style.display = 'inline-flex';
 
-                const recBtnWord = byId('btn-word-shadow-start-record');
-                const resetBtnWord = byId('btn-reset-word-shadow');
+                const recBtnWord = document.getElementById('btn-word-shadow-start-record');
+                const resetBtnWord = document.getElementById('btn-reset-word-shadow');
                 if (recBtnWord) { recBtnWord.style.display = 'inline-flex'; recBtnWord.disabled = false; }
                 if (resetBtnWord) resetBtnWord.style.display = 'inline-flex';
 
@@ -57,24 +51,24 @@
 
                 const targetLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-recognized-text' :
                                     (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-recognized-text' : 'lbl-recognized-text';
-                const lbl = byId(targetLblId);
+                const lbl = document.getElementById(targetLblId);
                 if (lbl) lbl.innerText = "麥克風已完全釋放，請點擊錄音";
 
                 const scoreLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-score' :
                                    (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-score' : 'lbl-score';
-                const scoreLbl = byId(scoreLblId);
+                const scoreLbl = document.getElementById(scoreLblId);
                 if (scoreLbl) {
                     scoreLbl.innerText = "判定結果：--";
                     scoreLbl.style.color = "var(--duo-blue)";
                 }
 
-                const chatEvalBtn = byId('btn-chat-submit-speech-eval');
+                const chatEvalBtn = document.getElementById('btn-chat-submit-speech-eval');
                 if (chatEvalBtn) chatEvalBtn.style.display = 'none';
-                const shadowEvalBtn = byId('btn-submit-speech-eval');
+                const shadowEvalBtn = document.getElementById('btn-submit-speech-eval');
                 if (shadowEvalBtn) shadowEvalBtn.style.display = 'none';
-                const wordEvalBtn = byId('btn-word-shadow-submit-speech-eval');
+                const wordEvalBtn = document.getElementById('btn-word-shadow-submit-speech-eval');
                 if (wordEvalBtn) wordEvalBtn.style.display = 'none';
-                const revealShadowBtn = byId('btn-reveal-shadow-answer');
+                const revealShadowBtn = document.getElementById('btn-reveal-shadow-answer');
                 if (revealShadowBtn) revealShadowBtn.style.display = 'none';
             }
 
@@ -106,9 +100,7 @@
         }
 
         function stopSpeechRecognition() {
-            const wasActive = !!(recognition || mediaRecorder || isRecording || isStartingRecording || isToggling);
             isStartingRecording = false;
-            if (!wasActive) return;
             if (recognition) {
                 try { 
                     recognition.onstart = null;
@@ -122,17 +114,17 @@
             stopMediaRecording();
             isRecording = false;
             isToggling = false;
-            setRecordingButtons(false);
+            document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
         }
 
         function revealShadowAnswer() {
             const q = questions[currentIndex];
             if (!q) return;
 
-            const targetTextElem = byId('lbl-target-text');
-            const transElem = byId('lbl-translation');
-            const playAudioBtn = byId('btn-play-audio');
-            const revealBtn = byId('btn-reveal-shadow-answer');
+            const targetTextElem = document.getElementById('lbl-target-text');
+            const transElem = document.getElementById('lbl-translation');
+            const playAudioBtn = document.getElementById('btn-play-audio');
+            const revealBtn = document.getElementById('btn-reveal-shadow-answer');
 
             if (targetTextElem) {
                 targetTextElem.innerText = q.text || "";
@@ -324,9 +316,9 @@
                         userRecordedAudioUrl = URL.createObjectURL(audioBlob);
 
                         const isWord = (currentConfig.mode === 'word_shadow');
-                        const evalBtn = isWord ? byId('btn-word-shadow-submit-speech-eval') : 
-                                        (currentConfig.mode === 'sentence_chat') ? byId('btn-chat-submit-speech-eval') :
-                                        byId('btn-submit-speech-eval');
+                        const evalBtn = isWord ? document.getElementById('btn-word-shadow-submit-speech-eval') : 
+                                        (currentConfig.mode === 'sentence_chat') ? document.getElementById('btn-chat-submit-speech-eval') :
+                                        document.getElementById('btn-submit-speech-eval');
                         if (evalBtn && lastRecognizedSpeechText) evalBtn.style.display = 'block';
                     }
                     if (mediaRecorder && mediaRecorder.stream) {
@@ -347,7 +339,8 @@
             lastRecognizedSpeechText = "";
             revokeUserAudioUrl();
             ['btn-submit-speech-eval', 'btn-word-shadow-submit-speech-eval', 'btn-chat-submit-speech-eval', 'btn-reveal-shadow-answer'].forEach(id => {
-                setDisplay(byId(id), 'none');
+                const el = document.getElementById(id);
+                if (el) el.style.display = 'none';
             });
         }
 
@@ -360,18 +353,18 @@
             // 若處於入門或挑戰模式，點擊比對答案後隱藏提示
             if (activeChallengeType === 'entry' || activeChallengeType === 'timed') {
                 // 對話挑戰提示氣泡隱藏
-                const hintBubble = byId('chat-a-hint-bubble');
+                const hintBubble = document.getElementById('chat-a-hint-bubble');
                 if (hintBubble) hintBubble.style.display = 'none';
 
                 // 句子跟讀提示文字隱藏
-                const sentenceHint = byId('lbl-hint');
+                const sentenceHint = document.getElementById('lbl-hint');
                 if (sentenceHint) sentenceHint.style.display = 'none';
 
                 // 單字跟讀中文翻譯隱藏（入門模式的中文由放大鏡控制，不在這裡隱藏）
-                const wordTrans = byId('lbl-word-shadow-translation');
+                const wordTrans = document.getElementById('lbl-word-shadow-translation');
                 if (wordTrans && activeChallengeType === 'timed') wordTrans.style.display = 'none';
 
-                const wordSub = byId('lbl-word-shadow-subtext');
+                const wordSub = document.getElementById('lbl-word-shadow-subtext');
                 if (wordSub) {
                     wordSub.innerText = "";
                     wordSub.style.visibility = "hidden";
@@ -384,22 +377,22 @@
                 const expectedText = (chatRole === 'A') ? curRound.aText : curRound.bText;
 
                 const evalResult = isSpeechPass(expectedText, lastRecognizedSpeechText, curRound);
-                const recognizedElem = byId('lbl-chat-recognized-text');
+                const recognizedElem = document.getElementById('lbl-chat-recognized-text');
                 if (recognizedElem) recognizedElem.innerHTML = evalResult.html;
 
                 if (evalResult.pass) {
                     handleChatSpeechSuccess(lastRecognizedSpeechText);
                 } else {
-                    byId('lbl-chat-score').innerHTML = getRandomFailNotice();
-                    byId('lbl-chat-score').style.color = "#ff4b4b";
+                    document.getElementById('lbl-chat-score').innerHTML = getRandomFailNotice();
+                    document.getElementById('lbl-chat-score').style.color = "#ff4b4b";
 
                     isCurrentQuestionAnswered = true;
 
                     if (chatRole === 'A') {
-                        const lblBubbleAText = byId('lbl-chat-bubble-a-text');
-                        const lblBubbleBText = byId('lbl-chat-bubble-b-text');
-                        const rowBubbleB = byId('row-chat-bubble-b');
-                        const btnPlayB = byId('btn-bubble-play-b');
+                        const lblBubbleAText = document.getElementById('lbl-chat-bubble-a-text');
+                        const lblBubbleBText = document.getElementById('lbl-chat-bubble-b-text');
+                        const rowBubbleB = document.getElementById('row-chat-bubble-b');
+                        const btnPlayB = document.getElementById('btn-bubble-play-b');
 
                         lblBubbleAText.innerText = expectedText;
                         rowBubbleB.style.display = 'flex';
@@ -412,14 +405,14 @@
 
                     const globalIndex = (chatRole === 'A') ? chatRoundIndex : (chatRounds.length + chatRoundIndex);
                     if (globalIndex < totalChallengeQuestions - 1) {
-                        const nextBtn = byId('btn-chat-next');
+                        const nextBtn = document.getElementById('btn-chat-next');
                         if (nextBtn) nextBtn.style.display = 'inline-block';
                     } else {
-                        byId('btn-finish-chat').style.display = 'block';
+                        document.getElementById('btn-finish-chat').style.display = 'block';
                     }
                 }
 
-                const evalBtn = byId('btn-chat-submit-speech-eval');
+                const evalBtn = document.getElementById('btn-chat-submit-speech-eval');
                 if (evalBtn) evalBtn.style.display = 'none';
                 return;
             }
@@ -427,10 +420,10 @@
             const isWord = (currentConfig.mode === 'word_shadow');
             const currentQ = isWord ? wordQuestions[wordIndex] : questions[currentIndex];
             const targetText = currentQ ? (currentQ.text || "") : "";
-            const scoreBadge = isWord ? byId('lbl-word-shadow-score') : byId('lbl-score');
+            const scoreBadge = isWord ? document.getElementById('lbl-word-shadow-score') : document.getElementById('lbl-score');
 
             const evalResult = isSpeechPass(targetText, lastRecognizedSpeechText, currentQ);
-            const recognizedElem = isWord ? byId('lbl-word-shadow-recognized-text') : byId('lbl-recognized-text');
+            const recognizedElem = isWord ? document.getElementById('lbl-word-shadow-recognized-text') : document.getElementById('lbl-recognized-text');
             if (recognizedElem) recognizedElem.innerHTML = evalResult.html;
 
             if (evalResult.pass) {
@@ -438,12 +431,12 @@
                 scoreBadge.style.color = "#58cc02";
 
                 if (isWord) {
-                    const targetTextElem = byId('lbl-word-shadow-target-text');
+                    const targetTextElem = document.getElementById('lbl-word-shadow-target-text');
                     targetTextElem.innerText = currentQ.text || "";
                     targetTextElem.style.visibility = "visible";
 
                     if (activeChallengeType === 'timed') {
-                        const playAudioBtn = byId('btn-word-shadow-play-audio');
+                        const playAudioBtn = document.getElementById('btn-word-shadow-play-audio');
                         if (playAudioBtn) playAudioBtn.style.display = 'inline-flex';
                         playWordAudio();
                     }
@@ -453,11 +446,11 @@
                         revealShadowAnswer();   // 作答後自動顯示正確答案與翻譯
                     } else {
                         // 句子跟讀入門與練習模式：比對通過後仍顯示中文翻譯
-                        const targetTextElem = byId('lbl-target-text');
+                        const targetTextElem = document.getElementById('lbl-target-text');
                         targetTextElem.innerText = currentQ.text || "";
                         targetTextElem.style.visibility = "visible";
 
-                        const transElem = byId('lbl-translation');
+                        const transElem = document.getElementById('lbl-translation');
                         if (transElem) {
                             transElem.innerText = currentQ.translation || "";
                             transElem.style.display = 'block';
@@ -470,7 +463,7 @@
                 scoreBadge.style.color = "#ff4b4b";
 
                 if (isWord) {
-                    const targetTextElem = byId('lbl-word-shadow-target-text');
+                    const targetTextElem = document.getElementById('lbl-word-shadow-target-text');
                     targetTextElem.innerText = currentQ.text || "";
                     targetTextElem.style.visibility = "visible";
                 } else {
@@ -478,11 +471,11 @@
                         revealShadowAnswer();   // 作答後自動顯示正確答案與翻譯
                     } else {
                         // 句子跟讀入門與練習模式：比對未通過時仍顯示正解與翻譯供訂正
-                        const targetTextElem = byId('lbl-target-text');
+                        const targetTextElem = document.getElementById('lbl-target-text');
                         targetTextElem.innerText = currentQ.text || "";
                         targetTextElem.style.visibility = "visible";
 
-                        const transElem = byId('lbl-translation');
+                        const transElem = document.getElementById('lbl-translation');
                         if (transElem) {
                             transElem.innerText = currentQ.translation || "";
                             transElem.style.display = 'block';
@@ -493,45 +486,45 @@
                 isCurrentQuestionAnswered = true;
                 if (isWord) {
                     if (wordIndex < totalChallengeQuestions - 1) {
-                        const nextBtn = byId('btn-word-shadow-next');
+                        const nextBtn = document.getElementById('btn-word-shadow-next');
                         if (nextBtn) nextBtn.style.display = 'inline-block';
                     } else {
-                        const finishBtn = byId('btn-finish-word-shadow');
+                        const finishBtn = document.getElementById('btn-finish-word-shadow');
                         if (finishBtn) finishBtn.style.display = 'block';
                     }
                 } else {
                     if (currentIndex < totalChallengeQuestions - 1) {
-                        const nextBtn = byId('btn-next');
+                        const nextBtn = document.getElementById('btn-next');
                         if (nextBtn) nextBtn.style.display = 'inline-block';
                     } else {
-                        const finishBtn = byId('btn-finish-shadow');
+                        const finishBtn = document.getElementById('btn-finish-shadow');
                         if (finishBtn) finishBtn.style.display = 'block';
                     }
                 }
             }
 
             const evalBtnId = isWord ? 'btn-word-shadow-submit-speech-eval' : 'btn-submit-speech-eval';
-            const evalBtn = byId(evalBtnId);
+            const evalBtn = document.getElementById(evalBtnId);
             if (evalBtn) evalBtn.style.display = 'none';
         }
 
         function getActiveRecognizedLbl() {
             const targetLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-recognized-text' :
                                 (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-recognized-text' : 'lbl-recognized-text';
-            return byId(targetLblId);
+            return document.getElementById(targetLblId);
         }
 
         function getActiveScoreLbl() {
             const scoreLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-score' :
                                (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-score' : 'lbl-score';
-            return byId(scoreLblId);
+            return document.getElementById(scoreLblId);
         }
 
         function getActiveEvalBtn() {
             const isWord = (currentConfig.mode === 'word_shadow');
-            return isWord ? byId('btn-word-shadow-submit-speech-eval') :
-                   (currentConfig.mode === 'sentence_chat') ? byId('btn-chat-submit-speech-eval') :
-                   byId('btn-submit-speech-eval');
+            return isWord ? document.getElementById('btn-word-shadow-submit-speech-eval') :
+                   (currentConfig.mode === 'sentence_chat') ? document.getElementById('btn-chat-submit-speech-eval') :
+                   document.getElementById('btn-submit-speech-eval');
         }
 
         function processRecognizedSpeechText(rawSpeech) {
@@ -559,7 +552,7 @@
 
             lastRecognizedSpeechText = userSpeech;
             const lbl = getActiveRecognizedLbl();
-            setText(lbl, userSpeech);
+            if (lbl) lbl.innerText = userSpeech;
 
             const evalBtn = getActiveEvalBtn();
             if (evalBtn) evalBtn.style.display = 'block';
@@ -574,7 +567,7 @@
                 isRecording = false;
                 isStartingRecording = false;
                 isToggling = false;
-                setRecordingButtons(false);
+                document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
                 const isInAppBrowser = /(Line\/|FBAN|FBAV|Instagram|MicroMessenger|Messenger)/i.test(navigator.userAgent);
                 if (lbl) lbl.innerText = isInAppBrowser
                     ? "目前的內建瀏覽器不支援語音辨識，請點右上角選單「以瀏覽器開啟」改用 Chrome 或 Safari，或點上方「改用打字作答」"
@@ -590,7 +583,7 @@
                 isRecording = false;
                 isStartingRecording = false;
                 isToggling = false;
-                setRecordingButtons(false);
+                document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
                 if (lbl) lbl.innerText = "需在 HTTPS 安全連線下才能使用麥克風";
                 return false;
             }
@@ -609,7 +602,7 @@
                 isStartingRecording = false;
                 isToggling = false;
                 isRecording = true;
-                setRecordingButtons(true);
+                document.querySelectorAll('.btn-record').forEach(b => b.classList.add('recording'));
                 const activeLbl = getActiveRecognizedLbl();
                 if (activeLbl) activeLbl.innerText = "聆聽中，請開始發音...";
             };
@@ -641,7 +634,7 @@
                 isStartingRecording = false;
                 isToggling = false;
                 isRecording = false;
-                setRecordingButtons(false);
+                document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
                 stopMediaRecording();
 
                 let errMsg = "語音辨識發生錯誤，請再試一次";
@@ -670,7 +663,7 @@
                 isStartingRecording = false;
                 isToggling = false;
                 isRecording = false;
-                setRecordingButtons(false);
+                document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
                 stopMediaRecording();
 
                 const activeLbl = getActiveRecognizedLbl();
