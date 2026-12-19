@@ -117,8 +117,15 @@ function bumpRoadmapVersion() {
     roadmapVersion++;
 }
 
+// 各題庫表可能混用 01 與 1（例如單字表 unit_id/lesson 補零、句子表沒有），索引一律正規化，
+// 避免同一單元被拆成兩個、或單字關查不到題目而退回舊模式。
+function __normNumKey(value) {
+    const s = String(value ?? '').trim();
+    return /^\d+$/.test(s) ? String(Number(s)) : s;
+}
+
 function __itemKey(level, unitId, lesson) {
-    return `${normalizeLevelStr(level)}|${String(unitId ?? '').trim()}|${String(lesson ?? '').trim()}`;
+    return `${normalizeLevelStr(level)}|${__normNumKey(unitId)}|${__normNumKey(lesson)}`;
 }
 
 function __sortedNumeric(values) {
@@ -160,8 +167,8 @@ function rebuildDataIndexes() {
     Object.entries(datasets).forEach(([datasetName, list]) => {
         (Array.isArray(list) ? list : []).forEach(item => {
             const level = normalizeLevelStr(getItemField(item, 'level'));
-            const unitId = String(getItemField(item, 'unit_id')).trim();
-            const lesson = String(getItemField(item, 'lesson')).trim();
+            const unitId = __normNumKey(getItemField(item, 'unit_id'));
+            const lesson = __normNumKey(getItemField(item, 'lesson'));
             if (!level || !unitId || !lesson) return;
 
             const key = __itemKey(level, unitId, lesson);
@@ -250,7 +257,7 @@ function getLevelUnits(level) {
 
 function getUnitLessons(level, unitId) {
     const index = ensureDataIndexes();
-    return __sortedNumeric(index.unitLessons.get(`${normalizeLevelStr(level)}|${String(unitId).trim()}`) || []);
+    return __sortedNumeric(index.unitLessons.get(`${normalizeLevelStr(level)}|${__normNumKey(unitId)}`) || []);
 }
 
 function hasIndexedMode(mode, level, unitId, lesson) {
@@ -265,7 +272,7 @@ function getWordUnits(level) {
 
 function getWordLessons(level, unitId) {
     const index = ensureDataIndexes();
-    return __sortedNumeric(index.wordUnitLessons.get(`${normalizeLevelStr(level)}|${String(unitId).trim()}`) || []);
+    return __sortedNumeric(index.wordUnitLessons.get(`${normalizeLevelStr(level)}|${__normNumKey(unitId)}`) || []);
 }
 
 function findGrammarItem(level, unitId = null, lesson = null) {

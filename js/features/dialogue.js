@@ -67,8 +67,8 @@
         }
 
         function handleBubbleBClick() {
-            if (chatRole === 'A' && activeChallengeType === 'entry' && chatRoundPassed) {
-                isBubbleBRevealed = !isBubbleBRevealed;   // 入門模式：點聲波顯示 / 收起對方回答的韓文
+            if (chatRole === 'A' && (chatRoundPassed || isCurrentQuestionAnswered)) {
+                isBubbleBRevealed = !isBubbleBRevealed;   // 角色 A 答題後：點聲波才顯示/收起對方句子
                 renderSpeakerBBubbleContent();
                 return;
             }
@@ -166,8 +166,8 @@
                     lblBubbleBText.innerText = curRound.bText || curRound.bxText;
                     if (btnPlayB) btnPlayB.style.display = 'inline-flex';
                 }
-            } else if (activeChallengeType === 'entry' && !isBubbleBRevealed) {
-                // 入門模式：對方回答的句子預設只顯示聲波與播放鍵，按下聲波才顯示韓文
+            } else if ((chatRoundPassed || isCurrentQuestionAnswered || activeChallengeType === 'entry') && !isBubbleBRevealed) {
+                // 角色 A 答題後：對方回答只顯示聲波與播放鍵，按下聲波才顯示句子
                 setHtmlIfChanged(lblBubbleBText, `
                     <div class="audio-wave-bar" title="點一下顯示韓文">
                         <div class="audio-wave-icon">
@@ -259,10 +259,15 @@
                     hintBubble.style.display = 'none';
                 }
 
-                if (autoPlayOpponent && activeChallengeType !== 'timed') {
-                    setTimeout(() => playAudioOrTTS(curRound.aAudio, curRound.aText, 0.85), 350);
-                }
             }
+            if (autoPlayOpponent) setTimeout(autoPlayChatQuestionAudio, 350);
+        }
+
+        function autoPlayChatQuestionAudio() {
+            const curRound = chatRounds[chatRoundIndex];
+            if (!curRound) return;
+            if (chatRole === 'B') playAudioOrTTS(curRound.aAudio, curRound.aText, 0.85);
+            else if (activeChallengeType === 'practice') playAudioOrTTS(curRound.aAudio, curRound.aText, 0.85);
         }
 
         function playChatTargetAudio() {
@@ -290,7 +295,8 @@
                 lblBubbleAText.innerText = curRound.aText;
                 
                 rowBubbleB.style.display = 'flex';
-                renderSpeakerBBubbleContent();   // 入門模式：先顯示聲波；其他模式顯示句子
+                isBubbleBRevealed = false;
+                renderSpeakerBBubbleContent();   // 角色 A 答題後：先顯示聲波，點聲波才顯示句子
                 if (btnPlayB) btnPlayB.style.display = 'inline-flex';
                 
                 setTimeout(() => {

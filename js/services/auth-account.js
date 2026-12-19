@@ -51,11 +51,16 @@ async function verifyAndSyncUser(user, isInteractive = false) {
                     syncMutualExclusiveLangs('setup');
                 } else {
                     window.currentUserData = firestoreData;
+                    if (typeof ensureCoinEconomyMigration === 'function') ensureCoinEconomyMigration();
                     window.currentUserData.realName = gasResult.realName || firestoreData.realName || "-";
                     window.currentUserData.role = gasResult.role || firestoreData.role || "Student";
                     window.currentUserData.status = "開通中";
                     window.currentUserData.memberships = memberships;
                     window.currentUserData.unlockedLevels = unlockedLevels;
+                    if (user.photoURL && window.currentUserData.photoURL !== user.photoURL) {
+                        window.currentUserData.photoURL = user.photoURL;
+                        ProgressModel.saveProgress(user.uid, { photoURL: user.photoURL }).catch(() => {});
+                    }
                     
                     if (!Array.isArray(window.currentUserData.completedLessons)) window.currentUserData.completedLessons = [];
                     if (!Array.isArray(window.currentUserData.friends)) window.currentUserData.friends = [];
@@ -69,6 +74,9 @@ async function verifyAndSyncUser(user, isInteractive = false) {
 
                     closeModal('login-modal');
                     renderUserInfo();
+                    if (typeof checkFriendRequests === 'function') setTimeout(() => checkFriendRequests(), 800);
+                    if (typeof checkHeartRequests === 'function') setTimeout(() => checkHeartRequests(), 1200);
+                    if (typeof updateHeartDisplay === 'function') updateHeartDisplay();
 
                     if (isInteractive) {
                         updateIslandLoading("🏝️ 同步最新地圖中...", 75);
@@ -175,6 +183,7 @@ async function verifyAndSyncUser(user, isInteractive = false) {
                 const initialData = {
                     email: currentUser.email,
                     displayName: nickname,
+                    photoURL: currentUser.photoURL || "",
                     realName: window.tempMemberInfo.realName || "",
                     role: window.tempMemberInfo.role || "student",
                     status: "開通中",

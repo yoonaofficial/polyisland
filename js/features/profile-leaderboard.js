@@ -15,6 +15,7 @@
             setClass(byId('learning-content-view'), 'hidden', true);
             setClass(byId('profile-view'), 'hidden', false);
             renderUserInfo();
+            checkFriendRequests();
             switchProfileTab('leaderboard');
         }
 
@@ -69,6 +70,32 @@
             return Number(userObj.focusSeconds || (userObj.focusHours ? userObj.focusHours * 3600 : 0)) || 0;
         }
 
+        function titleText(data) {
+            if (!data) return '';
+            if ((data.heartsSent || 0) >= 50) return '愛心天使';
+            if ((data.bestCombo || 0) >= 50) return '不敗傳說';
+            if ((data.streak || 0) >= 100) return '百日傳奇';
+            if ((data.heartsSent || 0) >= 10) return '暖心夥伴';
+            if ((data.bestCombo || 0) >= 30) return '連擊大師';
+            if ((data.streak || 0) >= 30) return '不滅之火';
+            if ((data.bestCombo || 0) >= 10) return '連擊新星';
+            if ((data.streak || 0) >= 7) return '七日勇者';
+            const badge = data.badgeLevel || '';
+            if (/-10$/.test(badge)) return '韓語新星';
+            if (/-[5-9]$/.test(badge)) return '句子獵手';
+            if (/-[1-4]$/.test(badge)) return '新手冒險者';
+            return '';
+        }
+        function badgeLevelText(data) {
+            if (data && data.badgeLevel) return `徽章等級 ${data.badgeLevel}` + (titleText(data) ? `｜${titleText(data)}` : '');
+            const lv = (data && data.unlockedLevels && data.unlockedLevels[0]) || (data && data.level) || '1A';
+            return `徽章等級 ${lv}-1`;
+        }
+        function avatarUrl(data) {
+            const raw = data && (data.photoURL || data.photoUrl || data.avatarUrl);
+            if (!raw) return 'https://lh3.googleusercontent.com/a/default-user=s96-c';
+            return String(raw).replace(/=s\d+-c$/, '=s96-c');
+        }
         async function loadLeaderboardData() {
             const container = byId('leaderboard-list-container');
             const cacheKey = currentUser ? `${currentUser.uid}|${window.currentUserData?.xp || 0}|${window.currentUserData?.focusSeconds || 0}` : 'guest';
@@ -97,12 +124,12 @@
                     row.innerHTML = `
                         <div style="display: flex; align-items: center; gap: 10px; overflow: hidden;">
                             <div class="rank-num ${rankClass}">${rank}</div>
-                            <img loading="lazy" decoding="async" src="https://lh3.googleusercontent.com/a/default-user" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex-shrink: 0;">
+                            <img loading="lazy" decoding="async" src="${avatarUrl(data)}" referrerpolicy="no-referrer" onerror="this.src='https://lh3.googleusercontent.com/a/default-user=s96-c'" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex-shrink: 0;">
                             <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                 <div style="font-weight: 800; color: #1e293b; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis;">
                                     ${data.displayName || '學生'}${isMe ? ' <span style="font-size:0.75rem; color:var(--duo-green);">(你)</span>' : ''}
                                 </div>
-                                <div style="font-size: 0.75rem; color: #94a3b8;">${data.unlockedLevels ? data.unlockedLevels[0] : '1A'}</div>
+                                <div style="font-size: 0.75rem; color: #94a3b8;">${badgeLevelText(data)}</div>
                             </div>
                         </div>
                         <div style="text-align: right; flex-shrink: 0;">
@@ -140,7 +167,7 @@
                 xp: window.currentUserData.xp || 0,
                 streakDays: window.currentUserData.streakDays || 0,
                 focusSeconds: getFocusSecondsOf(window.currentUserData),
-                level: window.currentUserData.unlockedLevels ? window.currentUserData.unlockedLevels[0] : '1A',
+                level: window.currentUserData.unlockedLevels ? window.currentUserData.unlockedLevels[0] : '1A', badgeLevel: window.currentUserData.badgeLevel, photoURL: window.currentUserData.photoURL || (currentUser && currentUser.photoURL),
                 isMe: true
             }];
 
@@ -157,7 +184,7 @@
                                 xp: d.xp || 0,
                                 streakDays: d.streakDays || 0,
                                 focusSeconds: getFocusSecondsOf(d),
-                                level: d.unlockedLevels ? d.unlockedLevels[0] : '1A',
+                                level: d.unlockedLevels ? d.unlockedLevels[0] : '1A', badgeLevel: d.badgeLevel, photoURL: d.photoURL,
                                 isMe: false
                             });
                         });
@@ -175,12 +202,12 @@
                     row.innerHTML = `
                         <div style="display: flex; align-items: center; gap: 10px; overflow: hidden;">
                             <div class="rank-num ${rankClass}">${rank}</div>
-                            <img loading="lazy" decoding="async" src="https://lh3.googleusercontent.com/a/default-user" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex-shrink: 0;">
+                            <img loading="lazy" decoding="async" src="${avatarUrl(data)}" referrerpolicy="no-referrer" onerror="this.src='https://lh3.googleusercontent.com/a/default-user=s96-c'" style="width: 38px; height: 38px; border-radius: 50%; object-fit: cover; flex-shrink: 0;">
                             <div style="display: flex; flex-direction: column; overflow: hidden;">
                                 <div style="font-weight: 800; color: #1e293b; font-size: 0.92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                                     ${u.displayName}${u.isMe ? ' <span style="font-size:0.75rem; color:var(--duo-green);">(你)</span>' : ''}
                                 </div>
-                                <div style="font-size: 0.75rem; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${u.email}</div>
+                                <div style="font-size: 0.75rem; color: #94a3b8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">${badgeLevelText(u)}</div>
                             </div>
                         </div>
                         <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
@@ -208,22 +235,83 @@
             }
         }
 
+        function friendEsc(v) {
+            return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+        }
+        async function addFriendEmailToMine(email) {
+            const normalized = String(email || '').trim().toLowerCase();
+            if (!normalized) return;
+            const friends = Array.isArray(window.currentUserData.friends) ? [...window.currentUserData.friends] : [];
+            if (!friends.map(e => String(e).toLowerCase()).includes(normalized)) friends.push(normalized);
+            window.currentUserData.friends = friends;
+            __friendsLeaderboardCache.at = 0;
+            await db.collection('users').doc(currentUser.uid).set({ friends }, { merge: true });
+        }
+        async function checkFriendRequests(showModal = true) {
+            if (!currentUser || !window.currentUserData) return [];
+            try {
+                const sentSnap = await db.collection('friendRequests').where('fromUid', '==', currentUser.uid).get();
+                const sent = [];
+                sentSnap.forEach(doc => { const d = doc.data(); if (d.fromUid === currentUser.uid && d.toUid !== currentUser.uid) sent.push({ id: doc.id, ...d }); });
+                for (const req of sent.filter(r => r.status === 'accepted')) {
+                    await addFriendEmailToMine(req.toEmail);
+                    await db.collection('friendRequests').doc(req.id).set({ status: 'completed', completedAt: Date.now() }, { merge: true });
+                    showCoinToast(`🎉 ${req.toName || req.toEmail} 已接受好友邀請！`);
+                }
+                const incomingSnap = await db.collection('friendRequests').where('toUid', '==', currentUser.uid).get();
+                const incoming = [];
+                incomingSnap.forEach(doc => { const d = doc.data(); if (d.toUid === currentUser.uid && d.status === 'pending') incoming.push({ id: doc.id, ...d }); });
+                const list = byId('friend-request-list');
+                if (list) {
+                    list.innerHTML = incoming.length ? incoming.map(req => `
+                        <div style="display:flex; align-items:center; gap:10px; padding:12px; border:2px solid #e2e8f0; border-radius:14px; text-align:left;">
+                            <div style="flex:1; min-width:0;">
+                                <div style="font-weight:900; color:#1e293b;">${friendEsc(req.fromName || '一位學生')}</div>
+                                <div style="font-size:.78rem; color:#94a3b8; overflow:hidden; text-overflow:ellipsis;">${friendEsc(req.fromEmail || '')}</div>
+                            </div>
+                            <button class="btn-3d btn-3d-primary" style="padding:8px 12px;" onclick="respondFriendRequest('${req.id}', true)">接受</button>
+                            <button class="btn-3d btn-3d-secondary" style="padding:8px 12px;" onclick="respondFriendRequest('${req.id}', false)">拒絕</button>
+                        </div>`).join('') : '<div style="text-align:center; color:#94a3b8; padding:16px;">目前沒有新的好友邀請</div>';
+                }
+                if (incoming.length && showModal) openModal('modal-friend-requests');
+                return incoming;
+            } catch (e) {
+                console.warn('讀取好友邀請失敗:', e);
+                return [];
+            }
+        }
+        async function respondFriendRequest(requestId, accept) {
+            if (!currentUser || !window.currentUserData) return;
+            try {
+                const ref = db.collection('friendRequests').doc(requestId);
+                const snap = await ref.get();
+                if (!snap.exists) return;
+                const req = snap.data();
+                if (req.toUid !== currentUser.uid || req.status !== 'pending') return;
+                if (accept) await addFriendEmailToMine(req.fromEmail);
+                await ref.set({ status: accept ? 'accepted' : 'declined', respondedAt: Date.now() }, { merge: true });
+                showCoinToast(accept ? '🎉 已成為好友，雙方互相關注！' : '已拒絕好友邀請');
+                const incoming = await checkFriendRequests(false);
+                if (!incoming.length) closeModal('modal-friend-requests');
+                loadFriendsLeaderboardData();
+            } catch (e) {
+                alert('處理好友邀請失敗：' + e.message);
+            }
+        }
+
         byId('btn-confirm-add-friend').onclick = async () => {
             const input = byId('input-friend-email');
             const errDiv = byId('add-friend-error-msg');
             const targetEmail = input.value.trim().toLowerCase();
-
             if (!targetEmail) return (errDiv.innerText = "請輸入好友的電子信箱！", errDiv.classList.remove('hidden'));
-            if (targetEmail === currentUser.email.toLowerCase()) return (errDiv.innerText = "不能將自己加為好友喔！", errDiv.classList.remove('hidden'));
-
+            if (targetEmail === currentUser.email.toLowerCase()) return (errDiv.innerText = "不能邀請自己喔！", errDiv.classList.remove('hidden'));
             const currentFriends = window.currentUserData.friends || [];
             if (currentFriends.map(e => e.toLowerCase()).includes(targetEmail)) {
                 return (errDiv.innerText = "此使用者已經在您的好友名單中囉！", errDiv.classList.remove('hidden'));
             }
-
             const btnConfirm = byId('btn-confirm-add-friend');
             btnConfirm.disabled = true;
-            btnConfirm.innerText = "驗證中...";
+            btnConfirm.innerText = "送出中...";
             try {
                 const querySnap = await db.collection("users").where("email", "==", targetEmail).limit(1).get();
                 if (querySnap.empty) {
@@ -231,21 +319,36 @@
                     errDiv.classList.remove('hidden');
                     return;
                 }
-                currentFriends.push(targetEmail);
-                await db.collection("users").doc(currentUser.uid).set({ friends: currentFriends }, { merge: true });
-                window.currentUserData.friends = currentFriends;
-                __friendsLeaderboardCache.at = 0;
+                let targetDoc = null;
+                querySnap.forEach(doc => { targetDoc = doc; });
+                const targetData = targetDoc.data() || {};
+                const requestId = `${currentUser.uid}_${targetDoc.id}`;
+                const existing = await db.collection('friendRequests').doc(requestId).get();
+                if (existing.exists && existing.data().status === 'pending') {
+                    errDiv.innerText = "邀請已送出，等待對方接受中。";
+                    errDiv.classList.remove('hidden');
+                    return;
+                }
+                await db.collection('friendRequests').doc(requestId).set({
+                    fromUid: currentUser.uid,
+                    fromEmail: String(currentUser.email || '').toLowerCase(),
+                    fromName: window.currentUserData.displayName || currentUser.displayName || '一位學生',
+                    toUid: targetDoc.id,
+                    toEmail: targetEmail,
+                    toName: targetData.displayName || '',
+                    status: 'pending',
+                    createdAt: Date.now()
+                }, { merge: true });
                 input.value = "";
                 errDiv.classList.add('hidden');
                 closeModal('modal-add-friend');
-                alert("已成功加入好友！");
-                loadFriendsLeaderboardData();
+                alert("好友邀請已送出！對方登入或打開排行榜時會看到接受通知。");
             } catch (e) {
-                errDiv.innerText = "新增好友失敗：" + e.message;
-                errDiv.classList.add('hidden');
+                errDiv.innerText = "送出邀請失敗：" + e.message;
+                errDiv.classList.remove('hidden');
             } finally {
                 btnConfirm.disabled = false;
-                btnConfirm.innerText = "確認新增";
+                btnConfirm.innerText = "送出邀請";
             }
         };
 

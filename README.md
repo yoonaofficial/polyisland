@@ -9,9 +9,7 @@
 
 ## 上傳 GitHub 前注意
 
-本包已包含你提供的 `js/firebase-config.js`，解壓後把**資料夾內容**上傳到 repository 根目錄，讓 `index.html` 在最外層。
-
-`js/alphabet-trace-data.js` 沒有在這次上傳檔裡，本包不放假資料，避免覆蓋你 GitHub 上原本的檔案。請保留原本 repository 的這個檔案；若是全新 repository，請把原專案的它放到 `js/alphabet-trace-data.js`。沒有它時只有 0A 字母臨摹無法載入。
+本包已包含你提供的 `js/firebase-config.js` 與 `js/alphabet-trace-data.js`，解壓後把**資料夾內容**上傳到 repository 根目錄，讓 `index.html` 在最外層。
 
 圖片沿用原路徑；若原專案有，請保留或放回：
 
@@ -58,7 +56,7 @@ tools/check-project.mjs            語法、引用、onclick 入口檢查
 node tools/check-project.mjs
 ```
 
-它會檢查 JS 語法、`index.html` 與延遲載入清單的檔案引用、HTML `onclick` 是否找得到對應函式，並列出首屏/延遲載入大小。缺少原專案的 `alphabet-trace-data.js` 時會顯示警告，不會假裝通過。
+它會檢查 JS 語法、`index.html` 與延遲載入清單的檔案引用、HTML `onclick` 是否找得到對應函式，並列出首屏/延遲載入大小。缺少引用檔案時會顯示警告，不會假裝通過。
 
 ## 重要約定
 

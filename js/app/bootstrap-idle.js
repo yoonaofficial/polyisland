@@ -41,7 +41,7 @@
             isIdlePaused = true;
             clearIdleTimer();
             stopSpeechRecognition();
-            await recordSessionFocusTime();
+            stopActiveTimeTracking();   // 只暫停；未到結算前不寫入學習時間
 
             if (challengeTimerInterval) {
                 clearInterval(challengeTimerInterval);
@@ -84,6 +84,8 @@
             isIdlePaused = false;
             clearIdleTimer();
             stopChallengeTimer();
+            if (ladderSession.active && typeof ladderAbort === 'function') ladderAbort();
+            discardSessionFocusTime();
             goToStep('step-lesson');
         }
 
@@ -104,7 +106,7 @@
                 if (challengeTimeRemaining <= 0) {
                     stopChallengeTimer();
                     updateDisplay();
-                    recordSessionFocusTime();
+                    discardSessionFocusTime();
                     alert("⏰ 時間到！300 秒挑戰已結束。再試一次吧！");
                     goToStep('step-lesson');
                 } else {
@@ -132,7 +134,7 @@
         function handleLogout() {
             if (confirm("確定要登出系統嗎？")) {
                 clearIdleTimer();
-                recordSessionFocusTime();
+                discardSessionFocusTime();
                 auth.signOut();
                 closeProfileView();
                 goToStep('step-welcome');

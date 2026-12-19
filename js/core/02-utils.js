@@ -239,19 +239,28 @@
                 const f = String(fieldName).toLowerCase().replace(/[\s_\-]/g, '');
 
                 if (Array.isArray(item)) {
-                    if (f === 'id') return item[0] !== undefined ? String(item[0]) : '';
+                    // 單字表格式：category, level, unit_id, lesson, id, text...（比句子表多 category 一欄）
+                    const hasCategory = /^(korean|japanese|english|chinese)$/i.test(String(item[0] || '').trim()) &&
+                        /^[0-9][A-Z]$/i.test(String(item[1] || '').trim());
+                    const o = hasCategory ? 1 : 0;
+                    if (f === 'category') return hasCategory ? String(item[0] || '') : '';
+                    if (f === 'id') return item[0 + o + (hasCategory ? 3 : 0)] !== undefined ? String(item[hasCategory ? 4 : 0]) : '';
                     if (f === 'level' || f === 'lvl') return String(item[1] || '');
                     if (f === 'unitid' || f === 'unit') return String(item[2] || '');
                     if (f === 'lesson' || f === 'stage') return String(item[3] || '');
-                    if (f === 'text' || f === 'fulltext') return String(item[4] || '');
-                    if (f === 'voice') return String(item[10] || '');
+                    if (f === 'text' || f === 'fulltext') return String(item[hasCategory ? 5 : 4] || '');
+                    if (f === 'voice') return String(item[hasCategory ? 11 : 10] || '');
                     return '';
                 }
 
                 if (f === 'lesson' || f === 'stage') return String(item.lesson || item.stage || '');
                 if (f === 'unitid' || f === 'unit') return String(item.unit_id || item.unitid || item.unit || '');
                 if (f === 'level' || f === 'lvl') return String(item.level || item.lvl || '');
-                return item[fieldName] !== undefined ? String(item[fieldName]) : (item[f] !== undefined ? String(item[f]) : '');
+                if (item[fieldName] !== undefined) return String(item[fieldName]);
+                if (item[f] !== undefined) return String(item[f]);
+                // Apps Script 欄名大小寫可能與前端預期不同（例如 ID / Id），避免因此誤判題目沒有 ID。
+                const key = Object.keys(item).find(k => String(k).toLowerCase().replace(/[\s_\-]/g, '') === f);
+                return key !== undefined && item[key] !== undefined && item[key] !== null ? String(item[key]) : '';
             }
 
             function calculateStars(score) {

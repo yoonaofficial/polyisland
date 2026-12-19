@@ -246,6 +246,7 @@
                 return;
             }
 
+            if (typeof ladderNoteAnswerStarted === 'function') ladderNoteAnswerStarted('type');
             // 沿用語音作答的比對流程：把輸入文字當成辨識結果
             lastRecognizedSpeechText = typed;
             const lbl = getActiveRecognizedLbl();
@@ -274,8 +275,8 @@
 
                     const ok = initSpeechRecognition();
                     if (ok && recognition) {
-                        isRecording = true;
-                        document.querySelectorAll('.btn-record').forEach(b => b.classList.add('recording'));
+                        // 不先假裝已錄音；等 SpeechRecognition onstart 才顯示錄音狀態
+                        isRecording = false;
                         const activeLbl = getActiveRecognizedLbl();
                         if (activeLbl) activeLbl.innerText = "正在啟動麥克風...";
                         recognition.start();
@@ -328,3 +329,11 @@
                 } catch (error) {}
             });
         })();
+
+        document.addEventListener('input', (e) => {
+            const el = e.target;
+            if (!el || !el.matches) return;
+            if (el.matches('.answer-typing-input, #input-block-typed, #input-word-choice-typed')) {
+                if (typeof ladderNoteAnswerStarted === 'function') ladderNoteAnswerStarted('type');
+            }
+        }, { passive: true, capture: true });

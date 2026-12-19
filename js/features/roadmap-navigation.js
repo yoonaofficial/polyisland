@@ -144,10 +144,8 @@
                     const btn = document.createElement('button');
                     btn.className = 'stage-pill-btn';
                     btn.dataset.unitId = String(u);
-                    btn.innerHTML = `<i class="fa-solid fa-flag"></i> 第 ${u} 階段`;
-                    btn.onclick = () => {
-                        if (String(u) !== String(currentConfig.unit_id)) triggerGateUnlockTransition(u);
-                    };
+                    btn.innerText = String(u).padStart(2, '0');
+                    btn.onclick = () => openStageFocusModal(u);
                     fragment.appendChild(btn);
                 });
                 pillContainer.replaceChildren(fragment);
@@ -157,23 +155,52 @@
             });
         }
 
-        function triggerGateUnlockTransition(nextUnitId) {
-            const modal = byId('gate-unlock-modal');
-            const wrapper = byId('doors-wrapper-anim');
-            if (!modal || !wrapper || modal.classList.contains('show')) return;
-
-            setText(byId('gate-unlock-title'), `🏰 解鎖前往第 ${nextUnitId} 階段...`);
-            setText(byId('gate-unlock-sub'), '大門正在開啟，準備迎接全新挑戰！');
-            setClass(wrapper, 'doors-opened', false);
-            setClass(modal, 'show', true);
-
-            setTimeout(() => setClass(wrapper, 'doors-opened', true), 400);
-            setTimeout(() => {
-                setClass(modal, 'show', false);
-                setClass(wrapper, 'doors-opened', false);
-                currentConfig.unit_id = String(nextUnitId);
-                renderAllLessonsForLevel(currentConfig.level);
-            }, 1900);
+        let __pendingStageUnit = null;
+        function enterStageFromFocus() {
+            const unitId = __pendingStageUnit;
+            closeModal('modal-stage-focus');
+            if (unitId && String(unitId) !== String(currentConfig.unit_id)) { currentConfig.unit_id = String(unitId); renderAllLessonsForLevel(currentConfig.level); }
+        }
+        function openStageFocusModal(unitId) {
+            __pendingStageUnit = String(unitId);
+            const unitLabel = String(unitId).padStart(2, '0');
+            const enterBtn = byId('btn-stage-focus-enter');
+            if (enterBtn) enterBtn.innerText = String(unitId) === String(currentConfig.unit_id) ? '回到地圖開始練習' : `開始第 ${unitLabel} 階段`;
+            const title = byId('stage-focus-title');
+            const list = byId('stage-focus-list');
+            if (title) title.innerText = `第 ${unitLabel} 階段重點句型`;
+            // 地圖索引已把 unit 正規化（02 -> 2），文法表可能仍是 02，比對前也要正規化，
+            // 否則重點句型永遠抓不到、只會顯示「整理中」。
+            const normUnit = (typeof __normNumKey === 'function') ? __normNumKey : (v => String(v ?? '').trim());
+            const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+            const seen = new Set();
+            const items = (globalGrammarData || []).filter(item =>
+                normalizeLevelStr(getItemField(item, 'level')) === normalizeLevelStr(currentConfig.level) &&
+                normUnit(getItemField(item, 'unit_id')) === normUnit(unitId))
+                .sort((a, b) => Number(getItemField(a, 'lesson')) - Number(getItemField(b, 'lesson')))
+                .filter(item => {
+                    const key = `${normUnit(getItemField(item, 'lesson'))}|${getItemField(item, 'pattern') || getItemField(item, 'title')}`;
+                    if (seen.has(key)) return false;
+                    seen.add(key);
+                    return true;
+                });
+            if (!items.length) {
+                list.innerHTML = '<div style="text-align:center;color:#94a3b8;font-weight:800;padding:16px;">此階段重點句型整理中，先從地圖關卡開始練習</div>';
+            } else {
+                list.innerHTML = items.map(item => {
+                    const lesson = String(getItemField(item, 'lesson')).padStart(2, '0');
+                    const dialogs = item.dialogs || [];
+                    const first = dialogs[0] || {};
+                    const text = getItemField(item, 'pattern') || getItemField(item, 'focus') || getItemField(item, 'focus_pattern') || getItemField(item, 'title') || first.text || first.kr || first.sentence || '';
+                    const zh = getItemField(item, 'pattern_zh') || getItemField(item, 'focus_zh') || getItemField(item, 'example') || first.zh_tw || first.zh || first.translation || '';
+                    return `<div style="background:#f8fafc;border:2px solid #e2e8f0;border-bottom-width:4px;border-radius:16px;padding:14px;">
+                        <div style="font-weight:900;color:#0284c7;">${esc(lesson)} 重點句型</div>
+                        ${text ? `<div style="font-size:1.05rem;font-weight:800;color:#1e293b;margin-top:6px;">${esc(text)}</div>` : ''}
+                        ${zh ? `<div style="color:#64748b;font-weight:700;margin-top:4px;">${esc(zh)}</div>` : ''}
+                    </div>`;
+                }).join('');
+            }
+            openModal('modal-stage-focus');
         }
 
         function renderCandyRoadmap(unitId, units) {
@@ -190,7 +217,7 @@
 
             if (is0ALevel) {
                 alphabetList.forEach(item => {
-                    if (String(item.unit_id) === String(unitId)) {
+                    if (String(Number(item.unit_id)) === String(Number(unitId))) {
                         const lesson = String(item.lesson);
                         traceLessons.add(lesson);
                         if (!lessons.includes(lesson)) lessons.push(lesson);
@@ -257,20 +284,6 @@
                 if (!recordCache.has(key)) recordCache.set(key, getStoredBestRecord(lesson, mode, type, unitId));
                 return recordCache.get(key);
             };
-
-            const currentUnitIndex = units.indexOf(String(unitId));
-            if (currentUnitIndex !== -1 && currentUnitIndex < units.length - 1) {
-                const nextUnitId = units[currentUnitIndex + 1];
-                const gateDiv = document.createElement('div');
-                gateDiv.className = 'gate-portal-container';
-                gateDiv.innerHTML = `
-                    <button class="castle-gate-btn" onclick="triggerGateUnlockTransition('${nextUnitId}')">
-                        <i class="fa-solid fa-dungeon" style="font-size: 1.4rem;"></i>
-                        <span>通往第 ${nextUnitId} 階段大門</span>
-                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                    </button>`;
-                fragment.appendChild(gateDiv);
-            }
 
             __roadmapButtons = [];
             __roadmapCurrentNode = null;

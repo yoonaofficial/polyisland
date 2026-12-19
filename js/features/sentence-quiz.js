@@ -176,6 +176,7 @@ function displayQuestion() {
                 byId('lbl-recognized-text').innerText = "-";
                 byId('lbl-score').innerText = "判定結果：--";
                 byId('lbl-score').style.color = "#58cc02";
+                setTimeout(() => playAudio('auto'), 250);
 
             } else {
                 const progElem = byId('lbl-blocks-progress');
@@ -460,7 +461,10 @@ function displayQuestion() {
             const cleanFull = cleanStringForCompare(q.fullText);
             const cleanVoice = q.voice ? cleanStringForCompare(q.voice) : "";
 
-            const isMatchFull = (cleanUser === cleanFull);
+            const typedSimilarity = (typeof computeSpeechDiffAndScore === 'function')
+                ? computeSpeechDiffAndScore(q.fullText, userSentence).similarity : 0;
+            const isMatchFull = (cleanUser === cleanFull) ||
+                (blockInputMode === 'type' && typedSimilarity >= 0.85);
             const isMatchVoice = Boolean(cleanVoice && (cleanUser === cleanVoice));
 
             if (isMatchFull || isMatchVoice) {
@@ -469,7 +473,7 @@ function displayQuestion() {
                 scoreBadge.style.color = "#58cc02";
                 markQuestionAnswered(currentIndex);
             } else {
-                scoreBadge.innerHTML = `${getRandomFailNotice()}<br><span style="color:#b91c1c; font-size:1.05rem;">正確答案是：【${q.fullText}】</span>`;
+                scoreBadge.innerHTML = `${getRandomFailNotice()}<br><span style="color:#b91c1c; font-size:1.05rem;">你的答案：【${String(userSentence).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}】</span>`;
                 scoreBadge.style.color = "#ff4b4b";
 
                 isCurrentQuestionAnswered = true;

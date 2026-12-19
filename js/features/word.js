@@ -128,7 +128,7 @@
                 byId('lbl-word-shadow-recognized-text').innerText = "-";
                 byId('lbl-word-shadow-score').innerText = "判定結果：--";
                 byId('lbl-word-shadow-score').style.color = "#58cc02";
-                if (activeChallengeType !== 'timed') playWordAudio('auto');
+                setTimeout(() => playWordAudio('auto'), 250);
 
             } else {
                 byId('lbl-word-choice-progress').innerText = `${wordIndex + 1} / ${wordQuestions.length}`;

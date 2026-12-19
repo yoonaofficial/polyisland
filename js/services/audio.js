@@ -73,7 +73,30 @@
                 return sfxPlayers[name];
             }
 
+            function playSynthSfx(name) {
+                try {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return false;
+                    const ctx = playSynthSfx._ctx || (playSynthSfx._ctx = new AC());
+                    if (ctx.state === 'suspended') ctx.resume();
+                    const seq = name === 'correct' ? [784, 1047] : name === 'warning' || name === 'fail' ? [330, 262, 196] : name === 'win' ? [523, 659, 784, 1047, 1319] : null;
+                    if (!seq) return false;
+                    seq.forEach((freq, i) => {
+                        const o = ctx.createOscillator(), g = ctx.createGain();
+                        o.type = name === 'warning' || name === 'fail' ? 'sawtooth' : 'triangle';
+                        o.frequency.value = freq;
+                        const start = ctx.currentTime + i * (name === 'win' ? 0.13 : 0.1);
+                        g.gain.setValueAtTime(0.0001, start);
+                        g.gain.exponentialRampToValueAtTime(0.2, start + 0.02);
+                        g.gain.exponentialRampToValueAtTime(0.0001, start + 0.32);
+                        o.connect(g); g.connect(ctx.destination);
+                        o.start(start); o.stop(start + 0.35);
+                    });
+                    return true;
+                } catch (e) { return false; }
+            }
             function playSfx(name) {
+                if (playSynthSfx(name)) return;
                 try {
                     const a = getSfxPlayer(name);
                     if (!a) return;

@@ -4,9 +4,11 @@
  */
 
             /* ===== 有效學習時間計時 =====
-               規則：頁面在前景、未被閒置視窗暫停、且最近 ACTIVE_WINDOW_MS 內有點擊/按鍵/輸入，才每秒累計；
-               單題最多計 ACTIVE_PER_QUESTION_CAP_SEC 秒。通關時間與學習總時數共用這份有效時間。 */
-            const ACTIVE_WINDOW_MS = 30 * 1000;          // 最近 30 秒內有操作才計時
+               規則：只在關卡學習畫面、頁面前景、未閒置暫停，且最近 15 秒內有操作才累計；
+               超過 15 秒沒動作就停止，恢復操作後不補算。時間先留在本次挑戰，
+               只有看到結算畫面才寫入總學習時間；中途退出整場不保留。 */
+            const ACTIVE_WINDOW_MS = 15 * 1000;
+            const LEARNING_STEP_IDS = new Set(['step-grammar','step-quiz-blocks','step-quiz-ld-card','step-quiz-sentence-chat','step-quiz-shadow','step-quiz-trace','step-quiz-word-choice','step-quiz-word-shadow']);
             const ACTIVE_PER_QUESTION_CAP_SEC = 60;      // 單題最多計 60 秒
             const FOCUS_PENDING_KEY_PREFIX = 'pending_focus_seconds_';
 
@@ -43,34 +45,23 @@
             }
 
             function recoverPendingFocusLocal() {
-                if (!currentUser) return;
-                const uid = currentUser.uid;
-                if (pendingFocusOwnerUid && pendingFocusOwnerUid !== uid) {
-                    persistPendingFocusLocal();   // 換帳號：舊帳號的待寫入秒數先存回本機，不算給新帳號
-                    pendingFocusSeconds = 0;
-                    pendingFocusOwnerUid = null;
+                // 新規則：未到結算的時間不保留，舊版遺留的待寫入秒數直接清除。
+                pendingFocusSeconds = 0;
+                pendingFocusOwnerUid = currentUser ? currentUser.uid : null;
+                recoveredFocusUid = currentUser ? currentUser.uid : null;
+                if (currentUser) {
+                    try { localStorage.removeItem(FOCUS_PENDING_KEY_PREFIX + currentUser.uid); } catch (e) {}
                 }
-                if (recoveredFocusUid === uid) return;
-                recoveredFocusUid = uid;
-                try {
-                    const saved = Number(localStorage.getItem(FOCUS_PENDING_KEY_PREFIX + uid) || 0);
-                    if (saved > 0) {
-                        pendingFocusOwnerUid = uid;
-                        pendingFocusSeconds += saved;   // 補寫上次中途離開、尚未送出的時間
-                    }
-                } catch (e) {}
+            }
+            function isLearningScreenActive() {
+                const active = document.querySelector('.step-page.active');
+                return !!active && LEARNING_STEP_IDS.has(active.id) &&
+                    !(document.getElementById('profile-view') && !document.getElementById('profile-view').classList.contains('hidden'));
             }
 
             function creditActiveSeconds(sec) {
                 questionCreditSeconds += sec;
                 activeSecondsThisChallenge += sec;
-                if (!currentUser) return;
-                if (pendingFocusOwnerUid && pendingFocusOwnerUid !== currentUser.uid) {
-                    persistPendingFocusLocal();
-                    pendingFocusSeconds = 0;
-                }
-                pendingFocusOwnerUid = currentUser.uid;
-                pendingFocusSeconds += sec;
             }
 
             function activeTimeTick() {
@@ -78,18 +69,16 @@
                 const delta = Math.min(2, Math.max(0, (now - activeLastTickAt) / 1000));   // 以實際經過時間計算，避免計時器誤差
                 activeLastTickAt = now;
 
-                if (!challengeSessionStartTime || isIdlePaused || document.hidden) return;
+                if (!challengeSessionStartTime || isIdlePaused || document.hidden || !isLearningScreenActive()) return;
+                const busyLearning = isRecording || isStartingRecording ||
+                    (typeof currentAudioInstance !== 'undefined' && currentAudioInstance && !currentAudioInstance.paused) ||
+                    ('speechSynthesis' in window && window.speechSynthesis.speaking);
+                if (busyLearning) lastMeaningfulActionAt = now;
                 if (now - lastMeaningfulActionAt > ACTIVE_WINDOW_MS) return;
 
                 const room = ACTIVE_PER_QUESTION_CAP_SEC - questionCreditSeconds;
                 if (room <= 0) return;
                 creditActiveSeconds(Math.min(delta, room));
-
-                // 每 15 秒把待寫入的時間存到本機，避免中途關閉瀏覽器遺失
-                if (now - activeLastCheckpointAt >= 15000) {
-                    activeLastCheckpointAt = now;
-                    persistPendingFocusLocal();
-                }
             }
 
             function ensureActiveTimeTracking() {
@@ -112,7 +101,6 @@
                 activeLastCheckpointAt = Date.now();
                 recoverPendingFocusLocal();
                 ensureActiveTimeTracking();
-                flushFocusSeconds();   // 補寫上次遺留的時間（不等待）
             }
 
             ['pointerdown', 'keydown', 'input'].forEach(ev => {
@@ -121,14 +109,11 @@
             // 不在首屏常駐 setInterval；進入關卡時才由 ensureActiveTimeTracking() 啟動。
 
             // 把待寫入的有效秒數寫入使用者的學習總時數（整數秒寫入，小數秒留待下次）
-            async function flushFocusSeconds() {
-                if (!currentUser || !window.currentUserData || pendingFocusOwnerUid !== currentUser.uid) {
-                    persistPendingFocusLocal();
-                    return;
-                }
-                const amount = Math.floor(pendingFocusSeconds);
+            async function flushFocusSeconds(amountOverride) {
+                if (!currentUser || !window.currentUserData) return;
+                const amount = Math.floor(amountOverride === undefined ? pendingFocusSeconds : amountOverride);
                 if (amount <= 0) return;
-                pendingFocusSeconds -= amount;
+                if (amountOverride === undefined) pendingFocusSeconds -= amount;
 
                 const ud = window.currentUserData;
                 const currentTotal = Number(ud.focusSeconds || (ud.focusHours ? ud.focusHours * 3600 : 0));
@@ -153,21 +138,29 @@
                 } catch (e) {
                     console.error("更新專注秒數至雲端失敗:", e);
                     // 寫入失敗：退回待寫入並還原畫面，下次再補寫
-                    pendingFocusSeconds += amount;
                     if (ud.dailyTasks) ud.dailyTasks.focusSeconds = Math.max(0, (ud.dailyTasks.focusSeconds || 0) - amount);
                     ud.focusSeconds = currentTotal;
                     ud.focusHours = Number((currentTotal / 3600).toFixed(4));
-                    persistPendingFocusLocal();
                 }
             }
 
             // 結算目前這段學習：寫入有效時間，回傳「本次挑戰累計有效秒數」（含閒置暫停前的各段）
-            async function recordSessionFocusTime() {
+            async function recordSessionFocusTime(commit = true) {
                 challengeSessionStartTime = null;
                 stopActiveTimeTracking();
                 const total = Math.round(activeSecondsThisChallenge);
-                await flushFocusSeconds();
-                return total;
+                activeSecondsThisChallenge = 0;
+                questionCreditSeconds = 0;
+                if (commit && total > 0) await flushFocusSeconds(total);
+                return commit ? total : 0;
+            }
+            function discardSessionFocusTime() {
+                challengeSessionStartTime = null;
+                stopActiveTimeTracking();
+                activeSecondsThisChallenge = 0;
+                questionCreditSeconds = 0;
+                pendingFocusSeconds = 0;
+                persistPendingFocusLocal();
             }
 
             function getModeTagText() {
@@ -363,13 +356,13 @@
         const XP_REPEAT         = { practice: 5,  entry: 10, timed: 15, ladder: 10, ladderd: 10 };
         const XP_REPEAT_OVER_3  = { practice: 1,  entry: 2,  timed: 5, ladder: 3, ladderd: 3 };
         // 金幣：過關一 / 二 / 三顆星的獎勵（索引 = 星數）
-        const COIN_REWARD_BY_STARS = { practice: [0, 5, 5, 10], entry: [0, 10, 10, 15], timed: [0, 15, 15, 20], ladder: [0, 10, 15, 20], ladderd: [0, 15, 20, 25] };
+        const COIN_REWARD_BY_STARS = { practice: [0, 20, 30, 50], entry: [0, 30, 50, 80], timed: [0, 50, 80, 120], ladder: [0, 50, 80, 120], ladderd: [0, 80, 120, 180] };
         // 金幣：每次進入模式的花費
-        const COIN_ENTRY_COST   = { practice: 5, entry: 10, timed: 15, ladder: 10, ladderd: 10 };
+        const COIN_ENTRY_COST   = { practice: 0, entry: 0, timed: 0, ladder: 0, ladderd: 0 }; // 學習永遠免費，取消入場費
         // 尚未有金幣紀錄的帳號起始金幣：0（需先完成「關卡任務」賺取金幣，才能進入有入場費的模式）
-        const STARTING_COINS = 0;
+        const STARTING_COINS = 100; // 無入場費、5 愛心、每場 3 免費提示，起始不用給太多
         // 完成「關卡任務」（語法介紹 + 隨堂測驗全對）首次通關可獲得的金幣
-        const GRAMMAR_TASK_COIN_REWARD = 5;
+        const GRAMMAR_TASK_COIN_REWARD = 50;
         let lastEntryCoinCost = 0;   // 最近一次進入模式實際扣的金幣（結算視窗顯示用）
 
         function showCoinToast(message) {
@@ -393,9 +386,41 @@
             return XP_REPEAT_OVER_3[t];
         }
 
-        function calcPassCoins(type, stars) {
+        function calcPassCoins(type, stars, priorPassCount) {
+            if (stars < 1) return 0;
+            if (priorPassCount > 0) return 10; // 重玩通關固定 10，每日上限 100
             const arr = COIN_REWARD_BY_STARS[type] || COIN_REWARD_BY_STARS.practice;
             return arr[Math.max(0, Math.min(3, stars))] || 0;
+        }
+        // 既有玩家餘額 ×10 一次（新經濟數字放大），以旗標防止重複
+        async function ensureCoinEconomyMigration() {
+            const ud = window.currentUserData;
+            if (!ud) return;
+            if (!ud.skillV2) { ud.skillV2 = 1; if (typeof ud.skillScore === 'number' && ud.skillScore >= 1000) ud.skillScore -= 900; if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ skillScore: getSkillScore(ud), skillV2: 1 }, { merge: true }); } catch (e) {} } }
+            if (ud.coinEconomyV2) return;
+            ud.coinEconomyV2 = 1;
+            if (typeof ud.coins === 'number' && isFinite(ud.coins)) ud.coins = ud.coins * 10;
+            else ud.coins = STARTING_COINS;
+            updateCoinDisplay();
+            if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ coins: ud.coins, coinEconomyV2: 1 }, { merge: true }); } catch (e) { console.warn('金幣遷移同步失敗', e); } }
+        }
+        /* ===== 實力分與徽章等級 ===== */
+        function getSkillScore(data) { const v = data && data.skillScore; return (typeof v === 'number' && isFinite(v)) ? Math.round(v) : 100; }
+        function computeBadgeLevel(data) {
+            const level = (data && (data.level || (data.unlockedLevels && data.unlockedLevels[0]))) || '1A';
+            const score = getSkillScore(data);
+            const started = data && ((data.skillByLesson && Object.keys(data.skillByLesson).length) || (data.completedLessons && data.completedLessons.length));
+            const step = !started ? 0 : Math.max(1, Math.min(10, 1 + Math.floor(Math.max(0, score - 100) / 400)));
+            return `${level}-${step}`;
+        }
+        async function applySkillScore(delta) {
+            const ud = window.currentUserData;
+            if (!ud || !delta) return getSkillScore(ud);
+            ud.skillScore = Math.max(0, getSkillScore(ud) + Math.round(delta));
+            const badge = computeBadgeLevel(ud);
+            if (badge) ud.badgeLevel = badge;
+            if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ skillScore: ud.skillScore, badgeLevel: ud.badgeLevel || null }, { merge: true }); } catch (e) { console.warn('實力分同步失敗', e); } }
+            return ud.skillScore;
         }
 
         function getUserCoins() {
@@ -407,6 +432,7 @@
             const coinText = window.currentUserData ? getUserCoins() : 0;
             setText(byId('lbl-coins'), coinText);
             setText(byId('myaccount-coins'), coinText);
+            if (typeof updateHeartDisplay === 'function') updateHeartDisplay();
         }
 
         async function persistCoins() {
@@ -424,6 +450,142 @@
             window.currentUserData.coins = Math.max(0, getUserCoins() + amount);
             updateCoinDisplay();
             await persistCoins();
+        }
+
+
+        /* ===== 愛心：上限 5、每 1 小時恢復 1 顆、朋友送為主要解法 ===== */
+        const HEART_MAX = 5;
+        const HEART_REGEN_MS = 60 * 60 * 1000;
+        const HEART_PRICE = 1200;
+        const HEART_FULL_PRICE = 4500;
+        function getHearts() {
+            const ud = window.currentUserData;
+            if (!ud) return HEART_MAX;
+            if (typeof ud.hearts !== 'number') { ud.hearts = HEART_MAX; ud.heartUpdatedAt = Date.now(); }
+            if (ud.hearts < HEART_MAX && ud.heartUpdatedAt) {
+                const gained = Math.floor((Date.now() - ud.heartUpdatedAt) / HEART_REGEN_MS);
+                if (gained > 0) {
+                    ud.hearts = Math.min(HEART_MAX, ud.hearts + gained);
+                    ud.heartUpdatedAt = ud.hearts >= HEART_MAX ? Date.now() : ud.heartUpdatedAt + gained * HEART_REGEN_MS;
+                    persistHearts();
+                }
+            }
+            return Math.max(0, Math.min(HEART_MAX, ud.hearts));
+        }
+        function updateHeartDisplay() { setText(byId('lbl-hearts'), getHearts()); setText(byId('heart-help-count'), getHearts()); }
+        async function persistHearts() {
+            if (!currentUser || !window.currentUserData) return;
+            try { await db.collection('users').doc(currentUser.uid).set({ hearts: getHearts(), heartUpdatedAt: window.currentUserData.heartUpdatedAt || Date.now() }, { merge: true }); } catch (e) { console.error('愛心同步失敗', e); }
+        }
+        async function setHearts(n) {
+            if (!window.currentUserData) return;
+            window.currentUserData.hearts = Math.max(0, Math.min(HEART_MAX, n));
+            window.currentUserData.heartUpdatedAt = Date.now();
+            updateHeartDisplay();
+            await persistHearts();
+        }
+        async function consumeHeartForDirectFail() {
+            const h = getHearts();
+            if (h > 0) await setHearts(h - 1);
+            return getHearts();
+        }
+        async function buyHeartWithCoins() {
+            if (getHearts() >= HEART_MAX) { showCoinToast('愛心已滿'); return; }
+            if (getUserCoins() < HEART_PRICE) { showCoinToast('金幣不足，向朋友求助更快'); return; }
+            await addCoins(-HEART_PRICE);
+            await setHearts(getHearts() + 1);
+            openHeartHelpModal();
+        }
+        async function buyHeartsFullWithCoins() {
+            if (getHearts() >= HEART_MAX) { showCoinToast('愛心已滿'); return; }
+            if (getUserCoins() < HEART_FULL_PRICE) { showCoinToast('金幣不足，向朋友求助更快'); return; }
+            await addCoins(-HEART_FULL_PRICE);
+            await setHearts(HEART_MAX);
+            openHeartHelpModal();
+        }
+        function getShields() { return (window.currentUserData && window.currentUserData.shields) || 0; }
+        function getStarBadges() { return (window.currentUserData && window.currentUserData.starBadges) || 0; }
+        async function persistEconomyExtras() {
+            const ud = window.currentUserData; if (!ud) return;
+            const sc = byId('shield-count'); if (sc) sc.innerText = getShields();
+            const bc = byId('star-badge-count'); if (bc) bc.innerText = getStarBadges();
+            if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ shields: getShields(), starBadges: getStarBadges() }, { merge: true }); } catch (e) { console.warn('護盾/星徽同步失敗', e); } }
+        }
+        async function buyShieldWithCoins() {
+            if (getUserCoins() < 300) { showCoinToast('金幣不足，護盾需要 300 金幣'); return; }
+            await addCoins(-300);
+            window.currentUserData.shields = getShields() + 1;
+            await persistEconomyExtras();
+            showCoinToast('🛡️ 已購買容錯護盾');
+        }
+        async function exchangeStarBadges() {
+            const badges = getStarBadges();
+            if (badges >= 3 && confirm('用 3 枚星徽換 1 顆愛心？')) {
+                window.currentUserData.starBadges = badges - 3;
+                await setHearts(Math.min(HEART_MAX, getHearts() + 1));
+            } else if (badges >= 1 && confirm('用 1 枚星徽換 1 個容錯護盾？')) {
+                window.currentUserData.starBadges = badges - 1;
+                window.currentUserData.shields = getShields() + 1;
+            } else { showCoinToast('星徽不足：直接挑戰 3 星或 Boss 全流利可獲得'); return; }
+            await persistEconomyExtras();
+            showCoinToast('⭐ 兌換完成');
+        }
+        async function awardStarBadge(reason) {
+            if (!window.currentUserData) return;
+            window.currentUserData.starBadges = getStarBadges() + 1;
+            await persistEconomyExtras();
+            showCoinToast(`⭐ 獲得星徽（${reason}）`);
+        }
+
+        async function openHeartHelpModal() {
+            updateHeartDisplay();
+            const list = byId('heart-friend-list');
+            const friends = (window.currentUserData && window.currentUserData.friends) || [];
+            if (!friends.length) {
+                list.innerHTML = '<div style="text-align:center;color:#94a3b8;font-weight:800;padding:10px;">還沒有好友，先到排行榜加好友，就能互相送愛心</div>';
+            } else {
+                list.innerHTML = friends.map(email => `<button class="btn-3d btn-3d-primary" style="padding:11px;" onclick="requestHeartFromFriend('${String(email).replace(/'/g, "\\'")}')"><i class="fa-solid fa-heart"></i> 向 ${email} 求助</button>`).join('');
+            }
+            openModal('modal-heart-help');
+            checkHeartRequests();
+        }
+        async function requestHeartFromFriend(email) {
+            if (!currentUser || !window.currentUserData) return;
+            try {
+                const snap = await db.collection('users').where('email', '==', email).limit(1).get();
+                if (snap.empty) { showCoinToast('找不到這位好友'); return; }
+                const toUid = snap.docs[0].id;
+                const today = new Date().toISOString().slice(0, 10);
+                await db.collection('heartRequests').doc(`${currentUser.uid}_${toUid}_${today}`).set({
+                    fromUid: currentUser.uid, fromEmail: currentUser.email,
+                    fromName: window.currentUserData.displayName || '一位學生',
+                    toUid: toUid, toEmail: email, status: 'pending', date: today, createdAt: Date.now()
+                }, { merge: true });
+                showCoinToast('已送出愛心請求');
+            } catch (e) { console.error(e); showCoinToast('送出失敗，請確認網路與資料庫權限'); }
+        }
+        async function checkHeartRequests() {
+            if (!currentUser) return;
+            try {
+                const snap = await db.collection('heartRequests').where('toUid', '==', currentUser.uid).where('status', '==', 'pending').get();
+                if (snap.empty) return;
+                const doc = snap.docs[0];
+                const req = doc.data();
+                if (confirm(`${req.fromName || '朋友'} 需要 1 顆愛心，要送出嗎？送出可得 +50 金幣`)) {
+                    await doc.ref.set({ status: 'sent', sentAt: Date.now() }, { merge: true });
+                    await addCoins(50);
+                    showCoinToast('愛心已送出，+50 金幣');
+                } else {
+                    await doc.ref.set({ status: 'declined', declinedAt: Date.now() }, { merge: true });
+                }
+            } catch (e) { console.warn('檢查愛心請求失敗', e); }
+            // 領取朋友送給我的愛心
+            try {
+                const mine = await db.collection('heartRequests').where('fromUid', '==', currentUser.uid).where('status', '==', 'sent').get();
+                let gained = 0;
+                for (const d of mine.docs) { gained++; await d.ref.set({ status: 'claimed', claimedAt: Date.now() }, { merge: true }); }
+                if (gained) { await setHearts(Math.min(HEART_MAX, getHearts() + gained)); showCoinToast(`收到 ${gained} 顆愛心`); }
+            } catch (e) { console.warn('領取愛心失敗', e); }
         }
 
         // 進入模式前先跳出確認視窗：玩家按「確定進入」才扣金幣並正式進入
@@ -487,28 +649,28 @@
 
         /* ===== 每日經濟：登入獎勵 / 每日任務 / 過關金幣上限（想調整數字，只要改這裡） ===== */
         const DAILY_LOGIN_COINS = 100;          // 每日登入獎勵
-        const DAILY_CLEAR_COIN_CAP = 40;       // 每日「過關金幣」上限（超過後過關不再給金幣，入場費照扣）
-        const DAILY_CHEST_COINS = 10;          // 完成全部每日任務的寶箱獎勵
+        const DAILY_CLEAR_COIN_CAP = 100;       // 每日「過關金幣」上限（超過後過關不再給金幣，入場費照扣）
+        const DAILY_CHEST_COINS = 60;          // 完成全部每日任務的寶箱獎勵
         const STREAK_MILESTONES = [            // 連續學習天數達標加碼
-            { days: 3, coins: 15 }, { days: 7, coins: 30 }, { days: 14, coins: 50 }, { days: 30, coins: 100 }
+            { days: 3, coins: 150 }, { days: 7, coins: 300 }, { days: 14, coins: 500 }, { days: 30, coins: 1000 }
         ];
         const DAILY_TASKS = [
-            { id: 'runs',  field: 'runs',         icon: 'fa-flag-checkered', color: 'var(--duo-blue)',   title: '勤練習：完成 2 次關卡', hint: '不論幾顆星，完成就算！', target: 2,   reward: 10, kind: 'count' },
-            { id: 'focus', field: 'focusSeconds', icon: 'fa-stopwatch',      color: 'var(--duo-purple)', title: '專注學習 10 分鐘',      hint: '認真作答才會計時喔',     target: 600, reward: 10, kind: 'minutes' },
-            { id: 'star',  field: 'starRuns',     icon: 'fa-star',           color: 'var(--duo-gold)',   title: '小小成就：拿到 1 顆星以上', hint: '答題率超過 50% 就有星星', target: 1, reward: 10, kind: 'count' }
+            { id: 'runs',  field: 'runs',         icon: 'fa-flag-checkered', color: 'var(--duo-blue)',   title: '勤練習：完成 2 次關卡', hint: '不論幾顆星，完成就算！', target: 2,   reward: 30, kind: 'count' },
+            { id: 'focus', field: 'focusSeconds', icon: 'fa-stopwatch',      color: 'var(--duo-purple)', title: '專注學習 10 分鐘',      hint: '認真作答才會計時喔',     target: 600, reward: 30, kind: 'minutes' },
+            { id: 'star',  field: 'starRuns',     icon: 'fa-star',           color: 'var(--duo-gold)',   title: '小小成就：拿到 1 顆星以上', hint: '答題率超過 50% 就有星星', target: 1, reward: 30, kind: 'count' }
         ];
 
         function getStreakMilestoneCoins(streak) {
             const m = STREAK_MILESTONES.find(x => x.days === streak);
             if (m) return m.coins;
-            if (streak > 30 && streak % 30 === 0) return 100;
+            if (streak > 30 && streak % 30 === 0) return 1000;
             return 0;
         }
 
         function getNextStreakMilestone(streak) {
             const m = STREAK_MILESTONES.find(x => x.days > streak);
             if (m) return m;
-            return { days: (Math.floor(streak / 30) + 1) * 30, coins: 100 };
+            return { days: (Math.floor(streak / 30) + 1) * 30, coins: 1000 };
         }
 
         // 每日重置時間：凌晨 4 點（凌晨 0~4 點仍算「前一天」）

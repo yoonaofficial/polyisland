@@ -4,6 +4,16 @@
  * 作答版面/打字模式在 features/answer-layout.js。
  */
 
+        let speechSessionActive = false;
+        let speechManualStop = true;
+        let speechCommittedTranscript = '';
+        let speechCurrentFinalTranscript = '';
+        let speechStartedAt = 0;
+        let speechMaxDurationMs = 30000;
+        let speechRestartTimer = null;
+        let speechSoundWatchdog = null;
+        let speechHeardSound = false;
+
             function hideRecordingControls() {
                 const activeMode = currentConfig.mode;
                 if (activeMode === 'sentence_chat') {
@@ -100,6 +110,10 @@
         }
 
         function stopSpeechRecognition() {
+            speechManualStop = true;
+            speechSessionActive = false;
+            if (speechRestartTimer) { clearTimeout(speechRestartTimer); speechRestartTimer = null; }
+            if (speechSoundWatchdog) { clearTimeout(speechSoundWatchdog); speechSoundWatchdog = null; }
             isStartingRecording = false;
             if (recognition) {
                 try { 
@@ -107,6 +121,9 @@
                     recognition.onend = null;
                     recognition.onerror = null;
                     recognition.onresult = null;
+                    recognition.onaudiostart = null;
+                    recognition.onsoundstart = null;
+                    recognition.onspeechstart = null;
                     recognition.abort(); 
                 } catch (e) {}
                 recognition = null;
@@ -141,16 +158,74 @@
             }
         }
 
-        function cleanStringForCompare(str) {
-            let clean = (str || '').replace(/[.,?!~、。，？！\s\r\n\t]/g, '').toLowerCase();
-            if (currentConfig.category === 'korean') {
-                clean = clean.replace(/10/g, '열');
-                const singleMap = { '1': '한', '2': '두', '3': '세', '4': '네', '5': '다섯', '6': '여섯', '7': '일곱', '8': '여덟', '9': '아홉' };
-                for (const [num, word] of Object.entries(singleMap)) {
-                    clean = clean.replaceAll(num, word);
+        function parseKoreanNumberExpression(expr) {
+            const s = String(expr || '').trim();
+            if (!s) return null;
+            if (/^\d[\d,]*$/.test(s)) return parseInt(s.replace(/,/g, ''), 10);
+            const chineseDigits = { '零':0,'〇':0,'一':1,'二':2,'兩':2,'两':2,'三':3,'四':4,'五':5,'六':6,'七':7,'八':8,'九':9 };
+            if (/^[零〇一二兩两三四五六七八九十百千萬万]+$/.test(s)) {
+                let total = 0, section = 0, digit = 0;
+                const units = { '十':10,'百':100,'千':1000,'萬':10000,'万':10000 };
+                for (const ch of s) {
+                    if (ch in chineseDigits) digit = chineseDigits[ch];
+                    else if (units[ch] >= 10000) { section = (section + digit) * units[ch]; total += section; section = 0; digit = 0; }
+                    else { section += (digit || 1) * units[ch]; digit = 0; }
+                }
+                return total + section + digit;
+            }
+            const native = { '하나':1,'둘':2,'셋':3,'넷':4,'다섯':5,'여섯':6,'일곱':7,'여덟':8,'아홉':9,
+                '한':1,'두':2,'세':3,'네':4,'열':10,'스물':20,'스무':20,'서른':30,'마흔':40,'쉰':50,'예순':60,'일흔':70,'여든':80,'아흔':90 };
+            if (s in native) return native[s];
+            for (const ten of ['스물','서른','마흔','쉰','예순','일흔','여든','아흔','열']) {
+                if (s.startsWith(ten) && s.length > ten.length) {
+                    const rest = native[s.slice(ten.length)];
+                    if (rest && rest < 10) return native[ten] + rest;
                 }
             }
-            return clean;
+            if (/^[영공일이삼사오육륙칠팔구십백천만억조]+$/.test(s)) {
+                const digits = { '영':0,'공':0,'일':1,'이':2,'삼':3,'사':4,'오':5,'육':6,'륙':6,'칠':7,'팔':8,'구':9 };
+                const units = { '십':10,'백':100,'천':1000,'만':10000,'억':100000000,'조':1000000000000 };
+                let total = 0, section = 0, digit = 0, seen = false;
+                for (const ch of s) {
+                    if (ch in digits) { digit = digits[ch]; seen = true; }
+                    else if (units[ch] >= 10000) { section = (section + digit) * units[ch]; total += section; section = 0; digit = 0; seen = true; }
+                    else if (units[ch]) { section += (digit || 1) * units[ch]; digit = 0; seen = true; }
+                    else return null;
+                }
+                return seen ? total + section + digit : null;
+            }
+            return null;
+        }
+
+        function normalizeKoreanNumbers(str) {
+            const counters = ['시간','마리','개','명','분','시','원','살','번','층','권','잔','병','월','일','년','주','초','미터','킬로','퍼센트'];
+            const chineseCounter = { '個':'개','个':'개','名':'명','分':'분','時':'시','时':'시','元':'원','歲':'살','岁':'살','次':'번','層':'층','层':'층','杯':'잔','瓶':'병','隻':'마리','只':'마리','月':'월','日':'일','年':'년','週':'주','周':'주','秒':'초' };
+            return String(str || '').split(/(\s+)/).map(token => {
+                if (!token.trim()) return token;
+                const m = token.match(/^([^0-9A-Za-z\u3400-\u9fff\uac00-\ud7a3]*)(.+?)([^0-9A-Za-z\u3400-\u9fff\uac00-\ud7a3]*)$/);
+                if (!m) return token;
+                let core = m[2];
+                for (const counter of counters) {
+                    if (core.length > counter.length && core.endsWith(counter)) {
+                        const value = parseKoreanNumberExpression(core.slice(0, -counter.length));
+                        if (value !== null) return `${m[1]}#${value}#${counter}${m[3]}`;
+                    }
+                }
+                for (const [zh, ko] of Object.entries(chineseCounter)) {
+                    if (core.length > zh.length && core.endsWith(zh)) {
+                        const value = parseKoreanNumberExpression(core.slice(0, -zh.length));
+                        if (value !== null) return `${m[1]}#${value}#${ko}${m[3]}`;
+                    }
+                }
+                const value = parseKoreanNumberExpression(core);
+                return value !== null ? `${m[1]}#${value}#${m[3]}` : token;
+            }).join('');
+        }
+
+        function cleanStringForCompare(str) {
+            let clean = String(str || '');
+            if (currentConfig.category === 'korean') clean = normalizeKoreanNumbers(clean);
+            return clean.replace(/[.,?!~、。，？！\s\r\n\t]/g, '').toLowerCase();
         }
 
         function computeSpeechDiffAndScore(target, spoken) {
@@ -229,11 +304,14 @@
                 }
             }
 
-            const pass = (similarity >= 0.80) || (sClean === tClean) || (sClean.includes(tClean) && sClean.length <= tClean.length * 1.25);
+            const targetNumbers = [...tClean.matchAll(/#(\d+)#/g)].map(m => m[1]);
+            const spokenNumbers = [...sClean.matchAll(/#(\d+)#/g)].map(m => m[1]);
+            const numberMismatch = targetNumbers.length > 0 && targetNumbers.join(',') !== spokenNumbers.join(',');
+            const pass = !numberMismatch && ((similarity >= 0.80) || (sClean === tClean) || (sClean.includes(tClean) && sClean.length <= tClean.length * 1.25));
 
             return {
                 pass: pass,
-                similarity: similarity,
+                similarity: numberMismatch ? Math.min(similarity, 0.79) : similarity,
                 html: resultHtml
             };
         }
@@ -396,7 +474,8 @@
 
                         lblBubbleAText.innerText = expectedText;
                         rowBubbleB.style.display = 'flex';
-                        lblBubbleBText.innerText = curRound.bText;
+                        isBubbleBRevealed = false;
+                        renderSpeakerBBubbleContent();
                         if (btnPlayB) btnPlayB.style.display = 'inline-flex';
                     } else {
                         renderSpeakerABubbleContent();
@@ -527,6 +606,41 @@
                    document.getElementById('btn-submit-speech-eval');
         }
 
+        function getCurrentSpeechTargetText() {
+            if (currentConfig.mode === 'sentence_chat') {
+                const r = chatRounds[chatRoundIndex];
+                return r ? (chatRole === 'A' ? r.aText : r.bText) : '';
+            }
+            if (currentConfig.mode === 'word_shadow') {
+                const q = wordQuestions[wordIndex];
+                return q ? (q.text || '') : '';
+            }
+            const q = questions[currentIndex];
+            return q ? (q.text || q.fullText || '') : '';
+        }
+
+        function getRecognitionLocaleForTarget() {
+            const target = getCurrentSpeechTargetText();
+            if (/[\uac00-\ud7a3]/.test(target)) return 'ko-KR';
+            if (/[\u3040-\u30ff]/.test(target)) return 'ja-JP';
+            return getSpeechLocale();
+        }
+
+        function chooseBestSpeechAlternative(alternatives) {
+            const list = (alternatives || []).map(s => String(s || '').trim()).filter(Boolean);
+            if (list.length <= 1) return list[0] || '';
+            const target = getCurrentSpeechTargetText();
+            let best = list[0], bestScore = -Infinity;
+            list.forEach(text => {
+                let score = target ? computeSpeechDiffAndScore(target, text).similarity : 0;
+                if (/[\uac00-\ud7a3]/.test(target) && /[\uac00-\ud7a3]/.test(text)) score += 0.25;
+                if (/[\u3040-\u30ff]/.test(target) && /[\u3040-\u30ff]/.test(text)) score += 0.25;
+                if (/[\u3400-\u9fff]/.test(text) && !/[\u3400-\u9fff]/.test(target)) score -= 0.15;
+                if (score > bestScore) { bestScore = score; best = text; }
+            });
+            return best;
+        }
+
         function processRecognizedSpeechText(rawSpeech) {
             let userSpeech = (rawSpeech || '').trim();
             if (!userSpeech) return;
@@ -537,7 +651,7 @@
                     userSpeech = correctedKo;
                 } else {
                     const hasKorean = containsKorean(userSpeech);
-                    const isPureEnglish = /^[a-zA-Z0-9\s.,?!']+$/.test(userSpeech);
+                    const isPureEnglish = /^[a-zA-Z][a-zA-Z0-9\s.,?!']*$/.test(userSpeech);
                     if (!hasKorean && isPureEnglish) {
                         const el = getActiveRecognizedLbl();
                         if (el) el.innerHTML = `<span class='err-char-highlight'>${userSpeech}</span>`;
@@ -590,47 +704,78 @@
 
             stopSpeechRecognition();
             stopAllAudioPlayback();
+            speechSessionActive = true;
+            speechManualStop = false;
+            speechCommittedTranscript = '';
+            speechCurrentFinalTranscript = '';
+            speechStartedAt = Date.now();
+            speechHeardSound = false;
+            const targetText = getCurrentSpeechTargetText();
+            speechMaxDurationMs = Math.min(45000, Math.max(15000, 8000 + targetText.replace(/\s/g, '').length * 700));
 
             const rec = new SpeechRecognition();
             recognition = rec;
-            rec.continuous = false;
+            rec.continuous = true;
             rec.interimResults = true;
-            rec.maxAlternatives = 3;
-            rec.lang = getSpeechLocale();
+            rec.maxAlternatives = 5;
+            rec.lang = getRecognitionLocaleForTarget();
 
+            const markSpeechHeard = () => {
+                speechHeardSound = true;
+                if (speechSoundWatchdog) { clearTimeout(speechSoundWatchdog); speechSoundWatchdog = null; }
+                const activeLbl = getActiveRecognizedLbl();
+                if (typeof ladderNoteAnswerStarted === 'function') ladderNoteAnswerStarted('voice');
+                if (activeLbl && !lastRecognizedSpeechText) activeLbl.innerText = "已收到聲音，辨識中...";
+            };
+            rec.onaudiostart = markSpeechHeard;
+            rec.onsoundstart = markSpeechHeard;
+            rec.onspeechstart = markSpeechHeard;
             rec.onstart = () => {
                 isStartingRecording = false;
                 isToggling = false;
                 isRecording = true;
                 document.querySelectorAll('.btn-record').forEach(b => b.classList.add('recording'));
                 const activeLbl = getActiveRecognizedLbl();
-                if (activeLbl) activeLbl.innerText = "聆聽中，請開始發音...";
+                if (activeLbl) activeLbl.innerText = "麥克風已啟動，請開始發音...";
+                if (speechSoundWatchdog) clearTimeout(speechSoundWatchdog);
+                speechSoundWatchdog = setTimeout(() => {
+                    speechSoundWatchdog = null;
+                    if (!speechSessionActive || speechManualStop || recognition !== rec || speechHeardSound || lastRecognizedSpeechText) return;
+                    if (typeof ladderNoteDeviceIssue === 'function') ladderNoteDeviceIssue();
+                    stopSpeechRecognition();
+                    const lbl2 = getActiveRecognizedLbl();
+                    if (lbl2) lbl2.innerText = "沒有收到聲音，可能是麥克風或瀏覽器未真正啟動。這次不算答錯，可再試一次或改用打字作答。";
+                }, 4000);
             };
 
             rec.onresult = (event) => {
+                markSpeechHeard();
                 if (!event.results) return;
                 let finalTranscript = "";
                 let interimTranscript = "";
-
-                for (let i = event.resultIndex; i < event.results.length; i++) {
+                for (let i = 0; i < event.results.length; i++) {
                     const res = event.results[i];
-                    const alt = (res && res[0] && res[0].transcript) ? res[0].transcript : "";
-                    if (res.isFinal) {
-                        finalTranscript += alt;
-                    } else {
-                        interimTranscript += alt;
-                    }
+                    const alternatives = [];
+                    for (let j = 0; j < res.length; j++) alternatives.push(res[j] && res[j].transcript);
+                    const alt = chooseBestSpeechAlternative(alternatives);
+                    if (res.isFinal) finalTranscript += (finalTranscript && alt ? ' ' : '') + alt;
+                    else interimTranscript += (interimTranscript && alt ? ' ' : '') + alt;
                 }
-
-                const combined = (finalTranscript || interimTranscript).trim();
-                if (combined) {
-                    processRecognizedSpeechText(combined);
-                }
+                speechCurrentFinalTranscript = finalTranscript.trim();
+                const combined = [speechCommittedTranscript, speechCurrentFinalTranscript, interimTranscript.trim()].filter(Boolean).join(' ').trim();
+                if (combined) processRecognizedSpeechText(combined);
             };
 
             rec.onerror = (e) => {
                 const errCode = (e && e.error) ? e.error : 'unknown';
                 console.warn("語音辨識出錯:", errCode);
+                if (typeof ladderNoteDeviceIssue === 'function') ladderNoteDeviceIssue();
+                window.__speechFailureCount = (window.__speechFailureCount || 0) + 1;
+                const transient = ['no-speech','aborted','network'].includes(errCode);
+                if (transient && speechSessionActive && !speechManualStop && Date.now() - speechStartedAt < speechMaxDurationMs) {
+                    return;   // onend 會自動續錄，避免句子還沒念完就中斷
+                }
+                speechSessionActive = false;
                 isStartingRecording = false;
                 isToggling = false;
                 isRecording = false;
@@ -654,18 +799,37 @@
 
                 const activeLbl = getActiveRecognizedLbl();
                 if (activeLbl && !lastRecognizedSpeechText) {
-                    activeLbl.innerText = errMsg;
+                    activeLbl.innerText = errMsg + (window.__speechFailureCount >= 2 ? '。裝置辨識不穩時可改用打字，流利時間會自動放寬，不會因裝置問題扣分。' : '');
                 }
             };
 
             rec.onend = () => {
+                if (speechSessionActive && !speechManualStop && recognition === rec && Date.now() - speechStartedAt < speechMaxDurationMs) {
+                    if (speechCurrentFinalTranscript) {
+                        speechCommittedTranscript = [speechCommittedTranscript, speechCurrentFinalTranscript].filter(Boolean).join(' ').trim();
+                        speechCurrentFinalTranscript = '';
+                    }
+                    isRecording = true;
+                    document.querySelectorAll('.btn-record').forEach(b => b.classList.add('recording'));
+                    speechRestartTimer = setTimeout(() => {
+                        speechRestartTimer = null;
+                        if (!speechSessionActive || speechManualStop || recognition !== rec) return;
+                        try { rec.start(); } catch (e) {
+                            speechSessionActive = false;
+                            isRecording = false;
+                            document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
+                            stopMediaRecording();
+                        }
+                    }, 250);
+                    return;
+                }
+                speechSessionActive = false;
                 const wasRecording = isRecording;
                 isStartingRecording = false;
                 isToggling = false;
                 isRecording = false;
                 document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
                 stopMediaRecording();
-
                 const activeLbl = getActiveRecognizedLbl();
                 if (wasRecording && !lastRecognizedSpeechText && activeLbl && activeLbl.innerText === "聆聽中，請開始發音...") {
                     activeLbl.innerText = "未辨識到內容，請再錄音一次";

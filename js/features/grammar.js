@@ -277,109 +277,72 @@
         }
 
         function showGrammarQuizArea() {
+            grammarQuizIndex = 0;
+            renderGrammarQuizQuestion();
+        }
+
+        function renderGrammarQuizQuestion() {
             onActiveQuestionChanged();
             isGrammarQuizSubmitted = false;
-
             const areaDialog = byId('area-grammar-dialog');
             if (areaDialog) areaDialog.style.display = 'none';
-
             byId('area-grammar-quiz').style.display = 'block';
             byId('box-grammar-result').style.display = 'none';
-
             const instrElem = byId('lbl-grammar-instruction');
-            if (instrElem) instrElem.style.display = 'block';
-
+            if (instrElem) { instrElem.style.display = 'block'; instrElem.innerText = '請點擊下方字塊或使用鍵盤填入正確答案：'; }
             const btnCheck = byId('btn-check-grammar');
-            if (btnCheck) {
-                btnCheck.style.display = 'block';
-                btnCheck.disabled = false;
-                btnCheck.style.opacity = '1';
-                btnCheck.style.cursor = 'pointer';
-            }
-
+            if (btnCheck) { btnCheck.style.display = 'block'; btnCheck.disabled = false; btnCheck.style.opacity = '1'; btnCheck.style.cursor = 'pointer'; btnCheck.innerHTML = '<i class="fa-solid fa-check"></i> 送出答案'; }
             const toggleModeBtn = byId('btn-grammar-mode-toggle');
             if (toggleModeBtn) toggleModeBtn.style.display = 'inline-flex';
 
             const quizList = currentGrammarItem.expandedQuizzes || [];
             if (!quizList.length) { finishGrammarTask(); return; }
+            if (grammarQuizIndex >= quizList.length) grammarQuizIndex = quizList.length - 1;
+            const qObj = quizList[grammarQuizIndex];
 
-            const qContainer = byId('container-grammar-questions');
-            const questionFragment = document.createDocumentFragment();
+            const title = byId('area-grammar-quiz').querySelector('h3');
+            if (title) title.innerHTML = `<i class="fa-solid fa-pen-to-square"></i> 小試身手 ${grammarQuizIndex + 1} / ${quizList.length}`;
+
+            const matches = (qObj.question || '').match(/_+/g) || [];
+            userGrammarAnswers = new Array(Math.max(matches.length, 1)).fill('');
+            activeBlankIndex = 0;
             __activeGrammarSlotEl = null;
             __activeGrammarQuestionEl = null;
-            let totalSlots = 0;
-            quizList.forEach(q => {
-                const matches = (q.question || '').match(/_+/g) || [];
-                totalSlots += matches.length;
+            let slotIdx = 0;
+            const formattedHtml = (qObj.question || '').replace(/_+/g, () => {
+                const currentId = slotIdx++;
+                return `<span class="blank-slot" id="blank-slot-${currentId}" onclick="setActiveBlank(${currentId}, event)">___</span>`;
             });
+            const qElem = document.createElement('div');
+            qElem.className = 'grammar-q-item';
+            qElem.id = `grammar-q-item-${grammarQuizIndex}`;
+            qElem.innerHTML = `<span style="color:var(--duo-blue); font-weight:800; margin-right:4px;">${grammarQuizIndex + 1}.</span> <span class="q-body-content">${formattedHtml}</span>`;
+            byId('container-grammar-questions').replaceChildren(qElem);
 
-            userGrammarAnswers = new Array(totalSlots).fill('');
-            activeBlankIndex = 0;
-            let globalSlotIdx = 0;
-
-            quizList.forEach((qObj, qIdx) => {
-                const qStr = qObj.question || "";
-                const firstSlotOfThisQ = globalSlotIdx;
-
-                const formattedHtml = qStr.replace(/_+/g, () => {
-                    const currentId = globalSlotIdx;
-                    const slotHtml = `<span class="blank-slot" id="blank-slot-${currentId}" onclick="setActiveBlank(${currentId}, event)">___</span>`;
-                    globalSlotIdx++;
-                    return slotHtml;
-                });
-
-                const qElem = document.createElement('div');
-                qElem.className = 'grammar-q-item';
-                qElem.id = `grammar-q-item-${qIdx}`;
-                qElem.onclick = () => {
-                    if (!isGrammarQuizSubmitted) {
-                        setActiveBlank(firstSlotOfThisQ);
-                    }
-                };
-
-                qElem.innerHTML = `<span style="color:var(--duo-blue); font-weight:800; margin-right:4px;">${qIdx + 1}.</span> <span class="q-body-content">${formattedHtml}</span>`;
-                questionFragment.appendChild(qElem);
-            });
-
-            qContainer.replaceChildren(questionFragment);
-            const cContainer = byId('container-grammar-choices');
+            const choices = [...new Set(String(qObj.choice || '').split(/[\/,]/).map(s => s.trim()).filter(Boolean))];
             const choiceFragment = document.createDocumentFragment();
-            let allChoices = [];
-            quizList.forEach(q => {
-                const cArr = (q.choice || '').split(/[\/,]/).map(s => s.trim()).filter(Boolean);
-                allChoices.push(...cArr);
-            });
-
-            const uniqueChoices = [...new Set(allChoices)];
-            shuffleArray(uniqueChoices).forEach(opt => {
+            shuffleArray(choices).forEach(opt => {
                 const btn = document.createElement('div');
                 btn.className = 'block-chip';
                 btn.innerText = opt;
-                btn.onclick = () => {
-                    if (isGrammarQuizSubmitted) return;
-                    fillGrammarAnswer(opt);
-                };
+                btn.onclick = () => { if (!isGrammarQuizSubmitted) fillGrammarAnswer(opt); };
                 choiceFragment.appendChild(btn);
             });
+            byId('container-grammar-choices').replaceChildren(choiceFragment);
 
-            cContainer.replaceChildren(choiceFragment);
             const typedInput = byId('input-grammar-typed');
             if (typedInput) {
-                typedInput.value = "";
+                typedInput.value = '';
                 typedInput.disabled = false;
                 typedInput.onkeydown = (e) => {
                     if (e.key === 'Enter') {
                         e.preventDefault();
                         const val = typedInput.value.trim();
-                        if (val) {
-                            fillGrammarAnswer(val);
-                        } else if (!userGrammarAnswers.includes('')) {
-                            checkGrammarQuiz();
-                        }
+                        if (val) fillGrammarAnswer(val);
+                        else if (!userGrammarAnswers.includes('')) checkGrammarQuiz();
                     }
                 };
             }
-
             switchGrammarInputMode(grammarInputMode);
             scheduleFrame('grammar-highlight', updateActiveGrammarSlotHighlight);
         }
@@ -454,7 +417,7 @@
             let globalSlotIdx = 0;
             let isAllCorrect = true;
 
-            quizList.forEach((qObj, idx) => {
+            [quizList[grammarQuizIndex]].forEach((qObj, idx0) => { const idx = grammarQuizIndex;
                 const pureAnswer = extractPureAnswer(qObj.question, qObj.answer);
                 const expectedAnswer = (qObj.answer || '').replace(/\s+/g, '');
                 const expectedPure = (pureAnswer || '').replace(/\s+/g, '');
@@ -517,18 +480,19 @@
 
             if (isAllCorrect) {
                 playSfx('correct');
-                resultText.innerText = (quizList[0].correct) || "🎉 完全正確！太厲害了！";
+                const isLast = grammarQuizIndex >= quizList.length - 1;
+                resultText.innerText = (quizList[grammarQuizIndex].correct) || "🎉 完全正確！太厲害了！";
                 resultText.style.color = "#58cc02";
-                actionBtn.innerHTML = `<i class="fa-solid fa-flag-checkered"></i> 完成任務`;
+                actionBtn.innerHTML = isLast ? `<i class="fa-solid fa-flag-checkered"></i> 完成任務` : `下一題 <i class="fa-solid fa-arrow-right"></i>`;
                 actionBtn.style.background = "#58cc02";
-                actionBtn.onclick = () => finishGrammarTask();
+                actionBtn.onclick = () => { if (isLast) finishGrammarTask(); else { grammarQuizIndex++; renderGrammarQuizQuestion(); } };
             } else {
                 playSfx('warning');
                 resultText.innerText = "再接再勵！ 依照紅字提示微調，你一定行！";
                 resultText.style.color = "#ff4b4b";
-                actionBtn.innerHTML = `<i class="fa-solid fa-rotate-right"></i> 再來一次`;
+                actionBtn.innerHTML = `<i class="fa-solid fa-rotate-right"></i> 再試一次`;
                 actionBtn.style.background = "#ff4b4b";
-                actionBtn.onclick = () => promptGrammarRetryChoice();
+                actionBtn.onclick = () => renderGrammarQuizQuestion();
             }
         }
 

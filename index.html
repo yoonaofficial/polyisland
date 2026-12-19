@@ -25,18 +25,6 @@
         </div>
     </div>
 
-    <!-- 解鎖大門全螢幕動畫過場 Modal -->
-    <div id="gate-unlock-modal">
-        <div class="gate-doors-wrapper" id="doors-wrapper-anim">
-            <div class="gate-unlock-shine"></div>
-            <i class="fa-solid fa-lock gate-lock-icon" id="gate-lock-symbol"></i>
-            <div class="gate-door left-door"><i class="fa-solid fa-shield-halved" style="color: #60a5fa; font-size: 2.2rem;"></i></div>
-            <div class="gate-door right-door"><i class="fa-solid fa-shield-halved" style="color: #60a5fa; font-size: 2.2rem;"></i></div>
-        </div>
-        <div class="gate-unlock-title" id="gate-unlock-title">🏰 正在解鎖下一階段...</div>
-        <div class="gate-unlock-sub" id="gate-unlock-sub">前往全新領域！</div>
-    </div>
-
     <!-- 角色切換專屬動畫 Modal -->
     <div id="role-switch-modal">
         <div class="role-switch-anim-box">
@@ -149,13 +137,23 @@
         <div class="custom-modal-card">
             <div class="close-icon-circle" onclick="closeModal('modal-add-friend')"><i class="fa-solid fa-xmark"></i></div>
             <h3 style="margin-top:0; font-size: 1.2rem; color: var(--duo-blue);"><i class="fa-solid fa-user-plus"></i> 新增好友</h3>
-            <p style="font-size: 0.85rem; color: #6b7280; margin-bottom: 10px;">輸入好友的登入 Email，將其加入好友排行榜中互相比較進度：</p>
+            <p style="font-size: 0.85rem; color: #6b7280; margin-bottom: 10px;">輸入好友的登入 Email 送出邀請；對方接受後，雙方會互相關注並出現在好友排行榜：</p>
             <input type="email" id="input-friend-email" placeholder="好友的電子信箱 (Email)">
             <div id="add-friend-error-msg" style="color: var(--duo-red); font-size: 0.82rem; margin-top: 6px;" class="hidden"></div>
             <div style="display:flex; gap:10px; margin-top:14px;">
-                <button id="btn-confirm-add-friend" class="btn-3d btn-3d-primary" style="flex:1; padding:10px;">確認新增</button>
+                <button id="btn-confirm-add-friend" class="btn-3d btn-3d-primary" style="flex:1; padding:10px;">送出邀請</button>
                 <button class="btn-3d btn-3d-secondary" onclick="closeModal('modal-add-friend')" style="flex:1; padding:10px;">取消</button>
             </div>
+        </div>
+    </div>
+
+    <!-- 好友邀請通知 Modal -->
+    <div id="modal-friend-requests" class="custom-modal">
+        <div class="custom-modal-card">
+            <div class="close-icon-circle" onclick="closeModal('modal-friend-requests')"><i class="fa-solid fa-xmark"></i></div>
+            <h3 style="margin-top:0; font-size:1.2rem; color:var(--duo-blue);"><i class="fa-solid fa-user-group"></i> 好友邀請</h3>
+            <p style="font-size:.85rem; color:#6b7280;">接受後，雙方會互相關注並出現在彼此的好友排行榜。</p>
+            <div id="friend-request-list" style="display:flex; flex-direction:column; gap:10px; margin-top:12px;"></div>
         </div>
     </div>
 
@@ -268,7 +266,7 @@
                 <img loading="lazy" decoding="async" src="images/quit.png" onerror="this.onerror=null; this.src='quit.png';" class="quit-modal-img" alt="Quit Challenge">
             </div>
             <h3 style="margin: 0 0 16px 0; color: #1e293b; font-size: 1.1rem; font-weight: 800; line-height: 1.5;">
-                別走，只差 1 分鐘就能完成這個挑戰了！
+                終點就在眼前！現在退出進度會歸零，確定離開？
             </h3>
             <button class="btn-3d btn-3d-blue" onclick="closeModal('modal-quit-challenge')" style="width: 100%; padding: 12px; font-size: 1.05rem;">
                 繼續努力
@@ -330,10 +328,10 @@
                         <div class="ld-route-desc">先看一遍再練習，每題從第 1 階慢慢爬<br>適合新內容｜約 6～7 分鐘</div>
                     </span>
                 </button>
-                <button class="ld-route-card" onclick="ladderChooseRoute('direct')">
+                <button class="ld-route-card" id="ld-route-direct" onclick="ladderChooseRoute('direct')">
                     <span class="ld-route-ico" style="background: var(--duo-orange);"><i class="fa-solid fa-bolt"></i></span>
                     <span>
-                        <div class="ld-route-name">直接挑戰</div>
+                        <div class="ld-route-name" id="ld-route-direct-name">直接挑戰</div>
                         <div class="ld-route-desc">跳過熱身直接考，會的直接跳級<br>適合複習｜約 3 分鐘｜完成多得 5 金幣</div>
                     </span>
                 </button>
@@ -352,6 +350,33 @@
         </div>
     </div>
     <!-- ===== LADDER:END ===== -->
+
+    <!-- 階段重點句型視窗 -->
+    <div id="modal-stage-focus" class="custom-modal">
+        <div class="custom-modal-card" style="padding: 22px 18px; max-height: 85vh;">
+            <div class="close-icon-circle" onclick="closeModal('modal-stage-focus')"><i class="fa-solid fa-xmark"></i></div>
+            <div style="font-size: 2rem; color: var(--duo-blue); margin-bottom: 6px;"><i class="fa-solid fa-book-open"></i></div>
+            <h3 id="stage-focus-title" style="margin: 0 0 6px 0; font-size: 1.25rem; color: #1e293b;">本階段重點</h3>
+            <p style="font-size: 0.85rem; color: #64748b; margin-bottom: 14px;">先看重點句型，再進關卡練習，會更順。</p>
+            <div id="stage-focus-list" style="display:flex;flex-direction:column;gap:10px;max-height:50vh;overflow-y:auto;text-align:left;"></div>
+            <button id="btn-stage-focus-enter" class="btn-duo btn-duo-blue" style="margin-top:16px;" onclick="enterStageFromFocus()">開始本階段</button>
+        </div>
+    </div>
+
+    <!-- 愛心求助視窗 -->
+    <div id="modal-heart-help" class="custom-modal">
+        <div class="custom-modal-card" style="padding: 22px 18px;">
+            <div class="close-icon-circle" onclick="closeModal('modal-heart-help')"><i class="fa-solid fa-xmark"></i></div>
+            <div style="font-size: 2.2rem; color: #ef4444; margin-bottom: 6px;"><i class="fa-solid fa-heart"></i></div>
+            <h3 style="margin: 0 0 6px 0; font-size: 1.25rem; color: #1e293b;">愛心 <span id="heart-help-count">5</span> / 5</h3>
+            <p id="heart-help-desc" style="font-size: 0.88rem; color: #64748b; margin-bottom: 14px; line-height: 1.6;">直接挑戰 0 星才扣愛心；標準學習永遠免費。每 1 小時恢復 1 顆。</p>
+            <div id="heart-friend-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;"></div>
+            <button class="btn-3d btn-3d-secondary" onclick="buyHeartWithCoins()" style="width: 100%; padding: 12px;">用 1,200 金幣補 1 顆</button>
+            <button class="btn-3d btn-3d-secondary" onclick="buyHeartsFullWithCoins()" style="width: 100%; padding: 12px; margin-top: 8px;">用 4,500 金幣補滿</button>
+            <button class="btn-3d btn-3d-secondary" onclick="buyShieldWithCoins()" style="width: 100%; padding: 12px; margin-top: 8px;">🛡️ 用 300 金幣買容錯護盾（持有 <span id="shield-count">0</span>）</button>
+            <button class="btn-3d btn-3d-secondary" onclick="exchangeStarBadges()" style="width: 100%; padding: 12px; margin-top: 8px;">⭐ 星徽兌換（持有 <span id="star-badge-count">0</span>，1 枚換護盾／3 枚換愛心）</button>
+        </div>
+    </div>
 
     <!-- 進入模式前：扣金幣確認視窗 -->
     <div id="modal-coin-confirm" class="custom-modal">
@@ -521,6 +546,7 @@
                     <span class="settlement-stat-val" id="lbl-settlement-global-best" style="color: #a855f7; text-align: right;">--</span>
                 </div>
                 <div id="ld-settle-extra" class="ld-settle-extra" style="display: none;"></div>
+                <button id="btn-settlement-heart-help" class="btn-3d btn-3d-secondary" onclick="openHeartHelpModal()" style="display: none; width: 100%; padding: 12px; margin-top: 10px;"><i class="fa-solid fa-heart" style="color:#ef4444;"></i> 向朋友求助愛心</button>
             </div>
 
             <button class="btn-3d btn-3d-primary" onclick="closeSettlementAndReturn()" style="width: 100%; padding: 13px; font-size: 1.05rem;">
@@ -602,6 +628,10 @@
             <div class="user-meta-item">
                 <i class="fa-solid fa-circle-dollar-to-slot" style="color: var(--duo-gold);"></i>
                 <span id="lbl-coins">0</span>
+            </div>
+            <div class="user-meta-item" onclick="openHeartHelpModal()" style="cursor: pointer;" title="愛心">
+                <i class="fa-solid fa-heart" style="color: #ef4444;"></i>
+                <span id="lbl-hearts">5</span>
             </div>
             <div class="user-meta-item">
                 <i class="fa-solid fa-bolt-lightning" style="color: var(--duo-purple);"></i>
@@ -935,7 +965,7 @@
                 </div>
 
                 <!-- 步驟 6-H：0A 字母臨摹畫面 -->
-                <div id="step-quiz-trace" class="step-page">
+                <div id="step-quiz-trace" class="step-page trace-layout">
                     <div class="challenge-top-bar">
                         <div class="lbl-quiz-info" id="lbl-trace-title">字母臨摹</div>
                         <div class="gear-menu-container">
@@ -947,42 +977,28 @@
                         </div>
                     </div>
 
-                    <div class="instruction-badge-bar">請依標準筆順臨摹，系統將驗證每筆軌跡：</div>
-
-                    <div style="display:flex; justify-content:center; align-items:center; gap:12px; margin: 8px 0;">
-                        <span id="lbl-trace-char-title" style="font-size:2.2rem; font-weight:900; color:#1e293b;">あ</span>
-                        <button class="btn-circle btn-listen" onclick="playTraceAudio()"><i class="fa-solid fa-volume-high"></i></button>
-                    </div>
-
-                    <div style="display:flex; justify-content:center; align-items:center; gap:8px;">
-                        <div class="trace-guide-badge" id="lbl-trace-stroke-step">
-                            <i class="fa-solid fa-pen"></i> 請寫第 <span id="lbl-trace-current-stroke-num">1</span> 筆 / 共 <span id="lbl-trace-total-strokes">1</span> 筆
-                        </div>
-                        <div id="trace-stroke-dots-container" style="display:flex; gap:4px; align-items:center;"></div>
-                    </div>
-
-                    <div style="display:flex; justify-content:center; margin: 4px 0 8px 0;">
+                    <div class="trace-card">
+                        <button class="trace-listen-btn" onclick="playTraceAudio()" title="聽發音" aria-label="聽發音"><i class="fa-solid fa-volume-high"></i></button>
+                        <div class="trace-progress-chip" id="lbl-trace-progress">0 / 0</div>
+                        <div class="trace-char-title" id="lbl-trace-char-title">あ</div>
+                        <div id="trace-stroke-dots-container" class="trace-stroke-dots"></div>
                         <div id="trace-canvas-container" class="trace-box-wrapper"></div>
                     </div>
 
-                    <div style="display:flex; justify-content:center; gap:10px; margin-bottom:10px;">
-                        <button class="btn-3d btn-3d-secondary" onclick="traceUndo()" style="padding:7px 16px; font-size:0.88rem;"><i class="fa-solid fa-rotate-left"></i> 上一筆</button>
-                        <button class="btn-3d btn-3d-secondary" onclick="traceReset()" style="padding:7px 16px; font-size:0.88rem;"><i class="fa-solid fa-trash-can"></i> 重寫</button>
+                    <div class="result-box trace-result-box">
+                        <div class="score-badge" id="lbl-trace-feedback">沿著藍色虛線，由箭頭起點書寫</div>
                     </div>
 
-                    <div class="result-box" style="margin: 0 auto 10px auto; width: 92%; min-height: 54px;">
-                        <div class="score-badge" id="lbl-trace-feedback" style="font-size: 0.95rem;">請依指示由起點開始書寫</div>
+                    <div class="trace-act-row">
+                        <button class="trace-reset-btn" onclick="traceReset()" title="重寫" aria-label="重寫"><i class="fa-solid fa-rotate-left"></i></button>
+                        <div class="trace-act-main">
+                            <button class="btn-confirm" id="btn-submit-trace" onclick="submitTraceAnswer()">
+                                <i class="fa-solid fa-check"></i> 驗證筆劃並完成
+                            </button>
+                            <button class="btn-nav-next trace-next-btn" id="btn-trace-next" onclick="nextTraceQuestion()">下一題 <i class="fa-solid fa-arrow-right"></i></button>
+                            <button class="btn-finish-challenge trace-finish-btn" id="btn-finish-trace" onclick="finishCurrentChallenge()"><i class="fa-solid fa-trophy"></i> 完成結算</button>
+                        </div>
                     </div>
-
-                    <button class="btn-confirm" id="btn-submit-trace" onclick="submitTraceAnswer()">
-                        <i class="fa-solid fa-check"></i> 驗證筆劃並完成
-                    </button>
-
-                    <div class="nav-controls">
-                        <span class="lbl-progress" id="lbl-trace-progress">0 / 0</span>
-                        <button class="btn-trace-next" id="btn-trace-next" onclick="nextTraceQuestion()">下一題 <i class="fa-solid fa-arrow-right"></i></button>
-                    </div>
-                    <button class="btn-finish-challenge" id="btn-finish-trace" onclick="finishCurrentChallenge()"><i class="fa-solid fa-trophy"></i> 🎉 完成挑戰並結算星級</button>
                 </div>
 
                 <!-- 步驟 6-D：通用單字跟讀畫面 -->

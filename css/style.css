@@ -565,21 +565,25 @@
         }
         .stage-pill-selector {
             display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            padding: 8px 12px;
+            align-items: stretch;
+            justify-content: flex-start;
+            gap: 10px;
+            padding: 10px 12px;
             margin-bottom: 12px;
-            background: rgba(255, 255, 255, 0.9);
+            background: rgba(255, 255, 255, 0.92);
             backdrop-filter: blur(8px);
-            border-radius: 20px;
+            border-radius: 22px;
             border: 2px solid #bae6fd;
             box-shadow: 0 4px 12px rgba(28, 176, 246, 0.12);
             position: sticky;
             top: 0;
             z-index: 40;
+            overflow-x: auto;
+            scrollbar-width: none;
         }
+        .stage-pill-selector::-webkit-scrollbar { display: none; }
         .stage-pill-btn {
+            flex: 0 0 auto;
             background: #f1f5f9;
             border: none;
             color: #475569;
@@ -781,55 +785,28 @@
             z-index: 5;
         }
         .castle-gate-btn {
-            background: linear-gradient(135deg, #3b82f6, #1d4ed8);
-            border: 3px solid #93c5fd;
+            width: min(92%, 420px);
+            background: #ffffff;
+            border: 2px solid #bae6fd;
+            border-bottom-width: 5px;
             border-radius: 24px;
-            padding: 14px 24px;
-            color: white;
-            font-size: 1.1rem;
-            font-weight: 900;
+            padding: 16px 18px;
+            color: #1e293b;
             cursor: pointer;
-            box-shadow: 0 8px 20px rgba(29, 78, 216, 0.35);
+            box-shadow: 0 10px 24px rgba(28, 176, 246, 0.16);
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 14px;
             transition: all 0.2s ease;
+            text-align: left;
         }
+        .gate-arch { width: 54px; height: 54px; flex-shrink: 0; border-radius: 18px; background: linear-gradient(135deg, #38bdf8, #0284c7); color: #ffffff; display: flex; align-items: center; justify-content: center; font-size: 1.45rem; box-shadow: 0 4px 0 #0369a1; }
+        .gate-text { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
+        .gate-text small { color: #94a3b8; font-size: 0.78rem; font-weight: 900; letter-spacing: 0.08em; }
+        .gate-text strong { font-size: 1.25rem; font-weight: 900; }
+        .gate-go { flex-shrink: 0; background: #e0f2fe; color: #0284c7; border-radius: 999px; padding: 9px 14px; font-weight: 900; }
         .castle-gate-btn:active { transform: translateY(2px); }
 
-        #gate-unlock-modal {
-            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
-            background: rgba(15, 23, 42, 0.85); backdrop-filter: blur(8px);
-            z-index: 99999999; display: none; flex-direction: column; align-items: center; justify-content: center; overflow: hidden;
-        }
-        #gate-unlock-modal.show { display: flex !important; }
-        .gate-doors-wrapper {
-            position: relative; width: 260px; height: 320px; perspective: 1000px;
-            display: flex; justify-content: center; align-items: center; margin-bottom: 24px;
-        }
-        .gate-door {
-            position: absolute; top: 0; width: 50%; height: 100%;
-            background: linear-gradient(135deg, #1e3a8a, #1e40af); border: 4px solid #60a5fa;
-            box-shadow: 0 10px 25px rgba(0,0,0,0.5); transition: transform 1.2s cubic-bezier(0.4, 0, 0.2, 1);
-        }
-        .gate-door.left-door { left: 0; border-radius: 20px 0 0 10px; transform-origin: left center; display: flex; align-items: center; justify-content: flex-end; padding-right: 8px; }
-        .gate-door.right-door { right: 0; border-radius: 0 20px 10px 0; transform-origin: right center; display: flex; align-items: center; justify-content: flex-start; padding-left: 8px; }
-        .gate-lock-icon {
-            position: absolute; z-index: 20; font-size: 3.5rem; color: #facc15;
-            filter: drop-shadow(0 6px 12px rgba(250, 204, 21, 0.6));
-            transition: transform 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275), opacity 0.5s;
-        }
-        .gate-unlock-shine {
-            position: absolute; width: 200px; height: 200px;
-            background: radial-gradient(circle, rgba(250, 204, 21, 0.8) 0%, rgba(250, 204, 21, 0) 70%);
-            border-radius: 50%; opacity: 0; transition: opacity 0.8s, transform 1s; pointer-events: none; z-index: 10;
-        }
-        .doors-opened .gate-door.left-door { transform: rotateY(-110deg); }
-        .doors-opened .gate-door.right-door { transform: rotateY(110deg); }
-        .doors-opened .gate-lock-icon { transform: scale(1.4) translateY(-30px); opacity: 0; }
-        .doors-opened .gate-unlock-shine { opacity: 1; transform: scale(2.2); }
-        .gate-unlock-title { color: #ffffff; font-size: 1.6rem; font-weight: 900; letter-spacing: 1px; margin-bottom: 6px; text-shadow: 0 4px 10px rgba(0,0,0,0.5); }
-        .gate-unlock-sub { color: #cbd5e1; font-size: 0.95rem; font-weight: bold; margin-bottom: 24px; }
 
         /* 角色切換專屬動畫 Modal 樣式 */
         #role-switch-modal {
@@ -1644,12 +1621,16 @@
         .ld-back-btn { width: 38px; height: 38px; flex-shrink: 0; border: none; border-radius: 50%; background: #f1f5f9; color: #475569; font-size: 1rem; cursor: pointer; }
         .ld-list-title { font-size: 1.15rem; font-weight: 900; color: #1e293b; }
         .ld-list-sub { font-size: 0.8rem; color: #94a3b8; font-weight: 800; margin-top: 2px; }
-        .ld-word-list { background: #ffffff; border-radius: 14px; overflow: hidden; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06); }
-        .ld-word-row { display: flex; align-items: center; gap: 4px; padding: 14px 8px 14px 18px; border-bottom: 1px solid #e5e7eb; }
+        .ld-word-list { display: flex; flex-direction: column; gap: 10px; }
+        .ld-word-row { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: #ffffff; border: 2px solid #e2e8f0; border-bottom-width: 4px; border-radius: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.04); }
         .ld-word-row:last-child { border-bottom: none; }
         .ld-w-main { flex: 1; min-width: 0; }
         .ld-w-text { font-size: 1.25rem; font-weight: 800; color: #4b5563; word-break: break-word; }
-        .ld-w-mean { margin-top: 4px; font-size: 0.95rem; color: #8b95a1; line-height: 1.4; }
+        .ld-w-side { margin-left: auto; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; text-align: right; }
+        .ld-w-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+        .ld-w-mean { font-size: 0.95rem; color: #64748b; font-weight: 700; line-height: 1.4; text-align: right; }
+        .ld-play-btn { width: 44px; height: 44px; border-radius: 50%; background: #e0f2fe; color: #0284c7; font-size: 1.2rem; box-shadow: 0 3px 0 #bae6fd; }
+        .ld-fav-btn { width: 38px; height: 38px; font-size: 1.1rem; }
         .ld-icon-btn { width: 46px; height: 46px; flex-shrink: 0; border: none; background: transparent; color: var(--ld-tan); font-size: 1.5rem; cursor: pointer; display: flex; align-items: center; justify-content: center; }
         .ld-icon-btn.on { color: var(--ld-tan-dark); }
         .ld-icon-btn:active { transform: scale(0.9); }
@@ -1955,7 +1936,6 @@
                 -webkit-backdrop-filter: blur(6px);
             }
             .stage-pill-selector,
-            #gate-unlock-modal,
             #role-switch-modal {
                 backdrop-filter: blur(4px);
                 -webkit-backdrop-filter: blur(4px);
@@ -1973,3 +1953,71 @@
 
         /* Ladder 單字列表：文字靠左，收藏/發音按鈕固定在右側。 */
         .ld-w-main { text-align: left; }
+
+        /* ===== 字母臨摹：與其他關卡相同的卡片/按鈕列，筆畫以軌跡引導 ===== */
+        .trace-card {
+            position: relative; background: #ffffff; border: 2px solid #e2e8f0; border-radius: 20px;
+            box-shadow: 0 3px 0 #e2e8f0; padding: 42px 14px 14px; margin: 0 0 8px;
+            display: flex; flex-direction: column; align-items: center; box-sizing: border-box;
+        }
+        .trace-listen-btn {
+            position: absolute; top: 7px; left: 10px; width: 32px; height: 32px; padding: 0; border: none; border-radius: 50%;
+            background: var(--duo-blue); color: #ffffff; font-size: 0.95rem; box-shadow: 0 2px 0 #1899d6; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; z-index: 2;
+        }
+        .trace-listen-btn:active { transform: translateY(2px); box-shadow: none; }
+        .trace-progress-chip {
+            position: absolute; top: 9px; right: 12px; font-size: 0.8rem; font-weight: 900; color: #64748b;
+            background: #f1f5f9; padding: 2px 10px; border-radius: 999px;
+        }
+        .trace-char-title { font-size: 2rem; line-height: 1.15; font-weight: 900; color: #0f172a; text-align: center; }
+        .trace-stroke-dots { display: flex; gap: 5px; align-items: center; min-height: 12px; margin: 6px 0 2px; }
+        .trace-layout .trace-box-wrapper {
+            border: none; border-radius: 16px; background: #ffffff; box-shadow: none; margin: 4px auto 0;
+        }
+        .trace-result-box { margin: 0 auto; width: 100%; min-height: 54px; box-sizing: border-box; }
+        .trace-result-box .score-badge { font-size: 0.95rem; }
+        .trace-act-row { position: relative; display: flex; align-items: stretch; gap: 8px; height: 54px; margin-top: 8px; }
+        .trace-reset-btn {
+            flex: 0 0 54px; width: 54px; height: 54px; padding: 0; border-radius: 14px; font-size: 1.15rem; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; background: #f1f5f9; color: #475569;
+            border: 2px solid #e2e8f0; border-bottom-width: 4px;
+        }
+        .trace-reset-btn:active { transform: translateY(2px); border-bottom-width: 2px; }
+        .trace-act-main { position: relative; flex: 1; min-width: 0; }
+        .trace-act-main .btn-confirm,
+        .trace-act-main .trace-next-btn,
+        .trace-act-main .trace-finish-btn {
+            position: absolute; inset: 0; width: 100%; height: 100%; margin: 0 !important; padding: 0 8px !important;
+            border-radius: 14px; font-size: 1.05rem; font-weight: 900; cursor: pointer;
+            align-items: center; justify-content: center; gap: 6px;
+        }
+        .trace-act-main .trace-next-btn {
+            display: none; border: none; border-bottom: 4px solid var(--duo-blue-shadow);
+            background: var(--duo-blue); color: #ffffff;
+        }
+        .trace-act-main .trace-finish-btn { box-shadow: none; }
+        .trace-act-main .trace-next-btn:active,
+        .trace-act-main .trace-finish-btn:active { transform: translateY(2px); border-bottom-width: 2px; }
+        .trace-act-main .trace-next-btn[style*="inline-block"],
+        .trace-act-main .trace-finish-btn[style*="block"] { display: flex !important; }
+
+/* Ladder 即時 XP / 連擊獎勵字樣 */
+.ld-reward-pop{position:fixed;left:50%;top:22%;transform:translate(-50%,10px) scale(.92);z-index:999999;pointer-events:none;text-align:center;opacity:0;transition:opacity .18s ease,transform .18s ease;text-shadow:0 3px 0 rgba(0,0,0,.18),0 8px 24px rgba(0,0,0,.25)}
+.ld-reward-pop.show{opacity:1;transform:translate(-50%,0) scale(1)}
+.ld-reward-title{font-size:clamp(28px,8vw,46px);font-weight:1000;letter-spacing:.06em;color:#58cc02;-webkit-text-stroke:2px #fff}
+.ld-reward-pop.combo-hot .ld-reward-title{color:#ff9600}
+.ld-reward-xp{font-size:clamp(20px,6vw,32px);font-weight:1000;color:#ffc800;-webkit-text-stroke:1.5px #fff}
+.ld-reward-combo{margin-top:2px;font-size:clamp(15px,4.5vw,22px);font-weight:1000;letter-spacing:.12em;color:#1cb0f6;-webkit-text-stroke:1px #fff}
+@media (prefers-reduced-motion:reduce){.ld-reward-pop{transition:none}}
+
+.ld-reward-pop.miss .ld-reward-title{color:#ff4b4b}.ld-reward-pop.miss .ld-reward-xp{color:#ff4b4b}
+
+.ld-reward-pop .ld-spark{position:absolute;left:50%;top:45%;width:8px;height:8px;border-radius:50%;background:#fde047;box-shadow:0 0 14px #facc15;animation:ldSpark .9s ease-out both}
+@keyframes ldSpark{from{transform:rotate(var(--a)) translateX(0) scale(1);opacity:1}to{transform:rotate(var(--a)) translateX(var(--d)) scale(.2);opacity:0}}
+.ld-reward-pop.tier-1 .ld-reward-title{font-size:clamp(36px,10vw,58px);color:#84cc16;text-shadow:0 0 18px #bef264,0 4px 0 #3f6212}
+.ld-reward-pop.tier-2 .ld-reward-title{font-size:clamp(46px,13vw,76px);color:#f59e0b;text-shadow:0 0 24px #fde68a,0 5px 0 #92400e}
+.ld-reward-pop.tier-3 .ld-reward-title{font-size:clamp(56px,16vw,96px);color:#ec4899;text-shadow:0 0 12px #fff,0 0 36px #f9a8d4,0 6px 0 #9d174d}
+.ld-reward-pop.tier-2 .ld-reward-xp,.ld-reward-pop.tier-3 .ld-reward-xp{font-size:clamp(30px,9vw,48px)}
+.ld-reward-pop.tier-miss{animation:ldShake .4s ease both}
+@keyframes ldShake{0%,100%{margin-left:0}25%{margin-left:-10px}75%{margin-left:10px}}

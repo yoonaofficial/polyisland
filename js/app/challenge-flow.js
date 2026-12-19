@@ -190,7 +190,8 @@ async function triggerBottomGrammarAction() {
             clearIdleTimer();
             stopSpeechRecognition();
             stopChallengeTimer();
-            await recordSessionFocusTime();
+            if (ladderSession.active && typeof ladderAbort === 'function') ladderAbort();
+            discardSessionFocusTime();
             goToStep('step-lesson');
         }
 
@@ -230,7 +231,7 @@ async function triggerBottomGrammarAction() {
                 if (challengeTimeRemaining <= 0) {
                     stopChallengeTimer();
                     updateDisplay();
-                    recordSessionFocusTime();
+                    discardSessionFocusTime();
                     alert("⏰ 時間到！300 秒挑戰已結束。再試一次吧！");
                     goToStep('step-lesson');
                 } else {
@@ -300,13 +301,15 @@ async function triggerBottomGrammarAction() {
 
             // 有效學習時間一律結算（含未拿星星的嘗試）；通關時間僅在至少一顆星時才記錄
             let elapsedSeconds = await recordSessionFocusTime();
+            const focusSecondsThisRun = elapsedSeconds;
             if (starInfo.stars < 1) elapsedSeconds = 0;
             // 平均每題不到 1 秒視為不合理，不採計為通關時間（避免異常紀錄洗榜）
             if (totalChallengeQuestions > 0 && elapsedSeconds < totalChallengeQuestions) elapsedSeconds = 0;
 
             const result = await saveChallengeScoreRecord(finalScore, elapsedSeconds);
 
-            if (currentUser && window.currentUserData && starInfo.stars >= 1) {
+            // 每日登入獎勵：看到結算且（通關或有效學習滿30秒）才算完成一個關卡
+            if (currentUser && window.currentUserData && (starInfo.stars >= 1 || focusSecondsThisRun >= 30)) {
                 await processDailyCheckIn(currentUser, window.currentUserData);
             }
 
@@ -331,10 +334,11 @@ async function triggerBottomGrammarAction() {
             let gainedXp = 0;
             let gainedCoins = 0;
             let coinCapNote = '';
-            if (isPassedStar && currentUser && window.currentUserData) {
-                gainedXp = calcPassXp(activeChallengeType, result.priorPassCount);
-                if (ladderSession.active) gainedXp += ladderSession.fluentXp || 0;
-                const rawCoins = calcPassCoins(activeChallengeType, result.starInfo.stars);
+            if (currentUser && window.currentUserData && (isPassedStar || ladderSession.active)) {
+                gainedXp = isPassedStar ? calcPassXp(activeChallengeType, result.priorPassCount) : 0;
+                if (ladderSession.active) gainedXp += ladderSession.sessionXp || 0;
+                gainedXp = Math.max(0, gainedXp);
+                const rawCoins = calcPassCoins(activeChallengeType, result.starInfo.stars, result.priorPassCount);
 
                 // 每日過關金幣上限
                 const dailyState = getDailyTasksState();
@@ -353,6 +357,27 @@ async function triggerBottomGrammarAction() {
             // 全站最快時間（成績已先寫入雲端，所以本次若破紀錄也會被查到）
             const globalBest = await fetchGlobalBestTime(getRecordKey(currentConfig.lesson, currentConfig.mode, activeChallengeType));
 
+            let skillDelta = 0;
+            if (ladderSession.active && currentUser && window.currentUserData) {
+                const info = ladderSettlementInfo();
+                const ratio = info.total ? info.mastered / info.total : 0;
+                const repeatWeight = result.priorPassCount > 0 ? 0.2 : 1;
+                if (ratio >= 0.6) {
+                    const maxGain = info.route === 'direct' ? 40 : 30;
+                    skillDelta = Math.round((10 + (ratio - 0.6) / 0.4 * (maxGain - 10) - (info.hints || 0) * 2) * repeatWeight);
+                    skillDelta = Math.max(0, skillDelta);
+                } else {
+                    const maxLoss = info.route === 'direct' ? 20 : 10;
+                    skillDelta = -Math.round((0.6 - ratio) / 0.6 * maxLoss * repeatWeight);
+                }
+                // 每關累計上限 +40，刷滿只給 XP/金幣
+                const ud = window.currentUserData;
+                ud.skillByLesson = ud.skillByLesson || {};
+                const sKey = `${currentConfig.category}_${currentConfig.level}_${currentConfig.unit_id}_${currentConfig.lesson}_${currentConfig.mode}`;
+                const already = ud.skillByLesson[sKey] || 0;
+                if (skillDelta > 0) skillDelta = Math.max(0, Math.min(skillDelta, 40 - already));
+                if (skillDelta) { ud.skillByLesson[sKey] = already + skillDelta; await applySkillScore(skillDelta); if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ skillByLesson: ud.skillByLesson }, { merge: true }); } catch (e) {} } }
+            }
             launchSettlementModal({
                 finalScore: finalScore,
                 starInfo: result.starInfo,

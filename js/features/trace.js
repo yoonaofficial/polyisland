@@ -6,7 +6,7 @@
 /* ================= 字母臨摹 Canvas 控制與筆劃評判 ================= */
         function initTraceCanvas(curItem) {
             const container = byId('trace-canvas-container');
-            const size = Math.min(270, window.innerWidth - 70);
+            const size = Math.min(320, window.innerWidth - 64);
             container.innerHTML = `
                 <canvas id="trace-bg-canvas" width="${size}" height="${size}" style="position:absolute; top:0; left:0; pointer-events:none;"></canvas>
                 <canvas id="trace-guide-canvas" width="${size}" height="${size}" style="position:absolute; top:0; left:0; pointer-events:none;"></canvas>
@@ -16,22 +16,15 @@
             const bgCanvas = byId('trace-bg-canvas');
             const bgCtx = bgCanvas.getContext('2d');
             
-            bgCtx.strokeStyle = '#e2e8f0';
+            // 只保留十字輔助線，字母形狀由筆畫軌跡本身呈現。
+            bgCtx.strokeStyle = '#cbd5e1';
             bgCtx.lineWidth = 1.5;
-            bgCtx.setLineDash([5, 5]);
+            bgCtx.setLineDash([5, 6]);
             bgCtx.beginPath();
             bgCtx.moveTo(size / 2, 0); bgCtx.lineTo(size / 2, size);
             bgCtx.moveTo(0, size / 2); bgCtx.lineTo(size, size / 2);
-            bgCtx.moveTo(0, 0); bgCtx.lineTo(size, size);
-            bgCtx.moveTo(size, 0); bgCtx.lineTo(0, size);
             bgCtx.stroke();
-
             bgCtx.setLineDash([]);
-            bgCtx.font = `bold ${size * 0.62}px "Noto Sans KR", "Noto Sans JP", sans-serif`;
-            bgCtx.fillStyle = '#e2e8f0';
-            bgCtx.textAlign = 'center';
-            bgCtx.textBaseline = 'middle';
-            bgCtx.fillText(curItem.char, size / 2, size / 2 + size * 0.04);
 
             traceGuideCanvas = byId('trace-guide-canvas');
             traceGuideCtx = traceGuideCanvas.getContext('2d');
@@ -62,10 +55,10 @@
 
             const drawSegment = (from, to) => {
                 if (!currentTraceCtx) return;
-                currentTraceCtx.lineWidth = 14;
+                currentTraceCtx.lineWidth = Math.max(12, Math.min(16, currentTraceCanvas.width * 0.045));
                 currentTraceCtx.lineCap = 'round';
                 currentTraceCtx.lineJoin = 'round';
-                currentTraceCtx.strokeStyle = '#0284c7';
+                currentTraceCtx.strokeStyle = '#1cb0f6';
                 currentTraceCtx.beginPath();
                 currentTraceCtx.moveTo(from.px, from.py);
                 currentTraceCtx.lineTo(to.px, to.py);
@@ -124,12 +117,7 @@
 
         function updateTraceStrokeGuideUI(curItem) {
             const expectedCount = (curItem.strokes && curItem.strokes.length) ? curItem.strokes.length : 1;
-            const currentStrokeNumElem = byId('lbl-trace-current-stroke-num');
-            const totalStrokesElem = byId('lbl-trace-total-strokes');
             const dotsContainer = byId('trace-stroke-dots-container');
-
-            if (currentStrokeNumElem) currentStrokeNumElem.innerText = Math.min(currentTraceStrokeIndex + 1, expectedCount);
-            if (totalStrokesElem) totalStrokesElem.innerText = expectedCount;
 
             if (dotsContainer) {
                 if (dotsContainer.childElementCount !== expectedCount) {
@@ -148,46 +136,120 @@
             }
         }
 
+        function traceStrokePath(ctx, strokeDef, size) {
+            const pts = (strokeDef.points || []).map(pt => ({ x: pt.x * size, y: pt.y * size }));
+            if (!pts.length) return pts;
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            if (pts.length === 2) {
+                if (strokeDef.type === 'curve') {
+                    const mx = (pts[0].x + pts[1].x) / 2;
+                    const my = (pts[0].y + pts[1].y) / 2;
+                    const dx = pts[1].x - pts[0].x;
+                    const dy = pts[1].y - pts[0].y;
+                    const len = Math.hypot(dx, dy) || 1;
+                    const bend = Math.min(18, len * 0.08);
+                    ctx.quadraticCurveTo(mx - dy / len * bend, my + dx / len * bend, pts[1].x, pts[1].y);
+                } else {
+                    ctx.lineTo(pts[1].x, pts[1].y);
+                }
+            } else {
+                for (let i = 1; i < pts.length - 1; i++) {
+                    const mx = (pts[i].x + pts[i + 1].x) / 2;
+                    const my = (pts[i].y + pts[i + 1].y) / 2;
+                    ctx.quadraticCurveTo(pts[i].x, pts[i].y, mx, my);
+                }
+                const last = pts[pts.length - 1];
+                ctx.lineTo(last.x, last.y);
+            }
+            return pts;
+        }
+
         function drawCurrentStrokeGuide(curItem) {
             if (!traceGuideCtx || !traceGuideCanvas) return;
-            traceGuideCtx.clearRect(0, 0, traceGuideCanvas.width, traceGuideCanvas.height);
+            const ctx = traceGuideCtx;
+            const size = traceGuideCanvas.width;
+            ctx.clearRect(0, 0, size, size);
 
-            const strokes = curItem.strokes;
-            if (!strokes || !strokes[currentTraceStrokeIndex]) return;
+            const strokes = curItem.strokes || [];
+            if (!strokes.length) return;
+            const trackWidth = Math.max(20, Math.min(28, size * 0.082));
+
+            const drawTrack = (strokeDef, color, width, dash) => {
+                traceStrokePath(ctx, strokeDef, size);
+                ctx.strokeStyle = color;
+                ctx.lineWidth = width;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.setLineDash(dash || []);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            };
+
+            // 未寫筆畫：淺灰軌跡；已完成：淺藍軌跡（使用者藍色筆跡會覆蓋在上方）。
+            strokes.forEach((strokeDef, i) => {
+                if (i > currentTraceStrokeIndex) drawTrack(strokeDef, '#dbe7ef', trackWidth);
+                else if (i < currentTraceStrokeIndex) drawTrack(strokeDef, '#bae6fd', trackWidth);
+            });
 
             const strokeDef = strokes[currentTraceStrokeIndex];
-            const size = traceGuideCanvas.width;
-            const startPt = strokeDef.points[0];
+            if (!strokeDef) return;
 
-            if (startPt) {
-                const sx = startPt.x * size;
-                const sy = startPt.y * size;
+            // 目前筆畫：深色軌道 + 藍色虛線中心線，和參考圖一樣指出書寫方向。
+            drawTrack(strokeDef, '#475569', trackWidth);
+            drawTrack(strokeDef, '#38bdf8', Math.max(4, size * 0.016), [1, 11]);
 
-                traceGuideCtx.beginPath();
-                traceGuideCtx.arc(sx, sy, 12, 0, Math.PI * 2);
-                traceGuideCtx.fillStyle = 'rgba(2, 132, 199, 0.25)';
-                traceGuideCtx.fill();
+            const pts = (strokeDef.points || []).map(pt => ({ x: pt.x * size, y: pt.y * size }));
+            if (pts.length < 2) return;
+            const start = pts[0];
+            const next = pts[1];
+            const end = pts[pts.length - 1];
+            const prev = pts[pts.length - 2];
+            const startAngle = Math.atan2(next.y - start.y, next.x - start.x);
+            const endAngle = Math.atan2(end.y - prev.y, end.x - prev.x);
 
-                traceGuideCtx.beginPath();
-                traceGuideCtx.arc(sx, sy, 6, 0, Math.PI * 2);
-                traceGuideCtx.fillStyle = '#0284c7';
-                traceGuideCtx.fill();
+            // 終點藍色箭頭。
+            ctx.save();
+            ctx.translate(end.x, end.y);
+            ctx.rotate(endAngle);
+            ctx.beginPath();
+            ctx.moveTo(11, 0);
+            ctx.lineTo(-7, -8);
+            ctx.lineTo(-7, 8);
+            ctx.closePath();
+            ctx.fillStyle = '#1cb0f6';
+            ctx.fill();
+            ctx.restore();
 
-                traceGuideCtx.fillStyle = '#ffffff';
-                traceGuideCtx.font = 'bold 9px sans-serif';
-                traceGuideCtx.textAlign = 'center';
-                traceGuideCtx.textBaseline = 'middle';
-                traceGuideCtx.fillText(String(currentTraceStrokeIndex + 1), sx, sy);
-            }
+            // 起點藍色圓圈 + 白色方向箭頭。
+            ctx.beginPath();
+            ctx.arc(start.x, start.y, Math.max(16, size * 0.056), 0, Math.PI * 2);
+            ctx.fillStyle = '#1cb0f6';
+            ctx.fill();
+            ctx.save();
+            ctx.translate(start.x, start.y);
+            ctx.rotate(startAngle);
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-8, 0);
+            ctx.lineTo(7, 0);
+            ctx.moveTo(1, -6);
+            ctx.lineTo(8, 0);
+            ctx.lineTo(1, 6);
+            ctx.stroke();
+            ctx.restore();
         }
 
         function redrawTrace() {
             if (!currentTraceCtx || !currentTraceCanvas) return;
             currentTraceCtx.clearRect(0, 0, currentTraceCanvas.width, currentTraceCanvas.height);
-            currentTraceCtx.lineWidth = 14;
+            currentTraceCtx.lineWidth = Math.max(12, Math.min(16, currentTraceCanvas.width * 0.045));
             currentTraceCtx.lineCap = 'round';
             currentTraceCtx.lineJoin = 'round';
-            currentTraceCtx.strokeStyle = '#0284c7';
+            currentTraceCtx.strokeStyle = '#1cb0f6';
 
             traceStrokes.forEach(stroke => {
                 if (stroke.length < 2) return;
@@ -250,11 +312,9 @@
                 if (currentTraceStrokeIndex >= strokesDef.length) {
                     feedbackElem.innerText = "🎉 筆順與形狀完全正確！太棒了！";
                     feedbackElem.style.color = "#58cc02";
-                    if (traceGuideCtx && traceGuideCanvas) {
-                        traceGuideCtx.clearRect(0, 0, traceGuideCanvas.width, traceGuideCanvas.height);
-                    }
+                    drawCurrentStrokeGuide(curItem);
                 } else {
-                    feedbackElem.innerText = `✔ 第 ${currentTraceStrokeIndex} 筆正確！請接著寫第 ${currentTraceStrokeIndex + 1} 筆。`;
+                    feedbackElem.innerText = "✔ 這一筆正確！接著沿藍色虛線寫下一筆。";
                     feedbackElem.style.color = "#0284c7";
                     drawCurrentStrokeGuide(curItem);
                 }
@@ -264,11 +324,11 @@
                 playSfx('warning');   // 筆劃不正確
 
                 if (!isStartClose) {
-                    feedbackElem.innerText = `❌ 第 ${currentTraceStrokeIndex + 1} 筆起點位置有偏差，請由圓圈處起筆！`;
+                    feedbackElem.innerText = "❌ 起點位置有偏差，請由藍色箭頭圓圈起筆！";
                 } else if (!isDirectionOk) {
-                    feedbackElem.innerText = `❌ 第 ${currentTraceStrokeIndex + 1} 筆書寫方向反了喔，請依筆順方向臨摹！`;
+                    feedbackElem.innerText = "❌ 書寫方向反了喔，請沿箭頭方向書寫！";
                 } else {
-                    feedbackElem.innerText = `❌ 第 ${currentTraceStrokeIndex + 1} 筆軌跡不太對，再對齊底字試一次！`;
+                    feedbackElem.innerText = "❌ 軌跡不太對，再沿著筆畫軌道試一次！";
                 }
                 feedbackElem.style.color = "#ff4b4b";
                 drawCurrentStrokeGuide(curItem);
@@ -285,7 +345,7 @@
                 updateTraceStrokeGuideUI(cur);
                 drawCurrentStrokeGuide(cur);
                 const feedbackElem = byId('lbl-trace-feedback');
-                feedbackElem.innerText = `已回復上一筆，請寫第 ${currentTraceStrokeIndex + 1} 筆。`;
+                feedbackElem.innerText = "已回復上一筆，沿藍色虛線重新書寫。";
                 feedbackElem.style.color = "#0284c7";
             }
         }
@@ -299,7 +359,7 @@
             updateTraceStrokeGuideUI(cur);
             drawCurrentStrokeGuide(cur);
             const feedbackElem = byId('lbl-trace-feedback');
-            feedbackElem.innerText = "畫布已重置，請由第 1 筆圓圈處開始書寫。";
+            feedbackElem.innerText = "已重寫，沿藍色虛線由箭頭起點書寫。";
             feedbackElem.style.color = "#0284c7";
         }
 
@@ -310,8 +370,8 @@
 
             const alphabetList = (window.ALPHABET_TRACE_DATA && ALPHABET_TRACE_DATA[currentConfig.category]) || [];
             traceQuestions = alphabetList.filter(item => 
-                String(item.unit_id) === String(currentConfig.unit_id) && 
-                String(item.lesson) === String(currentConfig.lesson)
+                String(Number(item.unit_id)) === String(Number(currentConfig.unit_id)) && 
+                String(Number(item.lesson)) === String(Number(currentConfig.lesson))
             );
 
             if (traceQuestions.length === 0) {
@@ -336,15 +396,17 @@
             byId('lbl-trace-progress').innerText = `${traceIndex + 1} / ${traceQuestions.length}`;
             byId('lbl-trace-char-title').innerText = cur.name || cur.char;
             byId('btn-trace-next').style.display = 'none';
+            byId('btn-finish-trace').style.display = 'none';
 
             const feedbackElem = byId('lbl-trace-feedback');
-            feedbackElem.innerText = "請依光圈引導，按筆順由起點開始臨摹：";
+            feedbackElem.innerText = "沿著藍色虛線，由箭頭起點書寫";
             feedbackElem.style.color = "#0284c7";
 
             const submitBtn = byId('btn-submit-trace');
             if (submitBtn) {
                 submitBtn.disabled = false;
                 submitBtn.style.opacity = '1';
+                submitBtn.style.visibility = 'visible';
             }
 
             initTraceCanvas(cur);
@@ -382,6 +444,7 @@
             if (submitBtn) {
                 submitBtn.disabled = true;
                 submitBtn.style.opacity = '0.6';
+                submitBtn.style.visibility = 'hidden';
             }
 
             playSfx('correct');
