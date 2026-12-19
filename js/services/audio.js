@@ -7,7 +7,6 @@
             if ('speechSynthesis' in window) {
                 const refreshVoices = () => {
                     try { cachedVoices = window.speechSynthesis.getVoices() || []; } catch (e) {}
-                    __voiceByLocale.clear();
                 };
                 refreshVoices(); // Safari / 部分 Android 不一定會觸發 voiceschanged，先主動讀取一次
                 try {
@@ -17,11 +16,10 @@
                 }
             }
 
+            // micGraceUntil 已在 core/00-state-config.js 宣告，避免延遲載入前未定義。
+
             // 記錄最近一次 speechSynthesis.cancel() 的時間：cancel 後立刻 speak，部分瀏覽器會把語音吞掉
             let lastTTSCancelAt = 0;
-            const __voiceByLocale = new Map();
-            let __questionAudioPlayer = null;
-            let __questionAudioToken = 0;
 
             // 手機瀏覽器規定：第一次使用者操作時先「解鎖」音訊，之後自動播放才不會被擋
             let audioUnlocked = false;
@@ -44,7 +42,7 @@
                 } catch (e) {}
             }
             ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => {
-                document.addEventListener(ev, unlockAudioOnce, { passive: true, capture: true, once: true });
+                document.addEventListener(ev, unlockAudioOnce, { passive: true, capture: true });
             });
 
             function getSpeechLocale() {
@@ -112,7 +110,6 @@
             }
 
             function stopAllAudioPlayback() {
-                __questionAudioToken++;
                 if (currentAudioInstance) {
                     try {
                         currentAudioInstance.onended = null;
@@ -123,7 +120,7 @@
                     currentAudioInstance = null;
                 }
 
-                if ('speechSynthesis' in window && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+                if ('speechSynthesis' in window) {
                     try {
                         activeSpeechUtterance = null;
                         window.speechSynthesis.cancel();
@@ -150,28 +147,24 @@
 
                 if (isValidAudioUrl) {
                     try {
-                        if (!__questionAudioPlayer) {
-                            __questionAudioPlayer = new Audio();
-                            __questionAudioPlayer.preload = 'auto';
-                            __questionAudioPlayer.playsInline = true;
-                        }
-                        const audio = __questionAudioPlayer;
-                        const token = ++__questionAudioToken;
-                        audio.onended = null;
-                        audio.onerror = null;
+                        const audio = new Audio();
+                        audio.preload = 'auto';
+                        audio.playsInline = true;
                         audio.src = cleanUrl;
                         currentAudioInstance = audio;
 
                         let fallbackTriggered = false;
                         const triggerFallback = () => {
-                            if (fallbackTriggered || token !== __questionAudioToken) return;
+                            if (fallbackTriggered) return;
                             fallbackTriggered = true;
-                            if (currentAudioInstance === audio) currentAudioInstance = null;
+                            if (currentAudioInstance === audio) {
+                                currentAudioInstance = null;
+                            }
                             speakTTS(fallbackText, rate);
                         };
 
                         audio.onended = () => {
-                            if (token === __questionAudioToken && currentAudioInstance === audio) {
+                            if (currentAudioInstance === audio) {
                                 currentAudioInstance = null;
                             }
                         };
@@ -180,7 +173,7 @@
                         // 音檔載入卡住（網路慢）4 秒內未開始播放，就改用 TTS 朗讀
                         let audioStarted = false;
                         const stallTimer = setTimeout(() => {
-                            if (!audioStarted && token === __questionAudioToken && currentAudioInstance === audio) {
+                            if (!audioStarted && currentAudioInstance === audio) {
                                 try { audio.pause(); } catch (e) {}
                                 triggerFallback();
                             }
@@ -243,16 +236,12 @@
             utterance.volume = 1;
 
             try {
-                let matchedVoice = __voiceByLocale.get(targetLang);
-                if (!matchedVoice) {
-                    const voices = (cachedVoices && cachedVoices.length) ? cachedVoices : (synth.getVoices ? synth.getVoices() : []);
-                    if (voices && voices.length) {
-                        matchedVoice = voices.find(v => v.lang && v.lang.toLowerCase() === targetLang.toLowerCase()) ||
-                                       voices.find(v => v.lang && v.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
-                        if (matchedVoice) __voiceByLocale.set(targetLang, matchedVoice);
-                    }
+                const voices = (cachedVoices && cachedVoices.length) ? cachedVoices : (synth.getVoices ? synth.getVoices() : []);
+                if (voices && voices.length) {
+                    const matchedVoice = voices.find(v => v.lang && v.lang.toLowerCase() === targetLang.toLowerCase()) ||
+                                         voices.find(v => v.lang && v.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
+                    if (matchedVoice) utterance.voice = matchedVoice;
                 }
-                if (matchedVoice) utterance.voice = matchedVoice;
             } catch (e) {}
 
             activeSpeechUtterance = utterance;
