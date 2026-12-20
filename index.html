@@ -266,7 +266,7 @@
                 <img loading="lazy" decoding="async" src="images/quit.png" onerror="this.onerror=null; this.src='quit.png';" class="quit-modal-img" alt="Quit Challenge">
             </div>
             <h3 style="margin: 0 0 16px 0; color: #1e293b; font-size: 1.1rem; font-weight: 800; line-height: 1.5;">
-                終點就在眼前！現在退出進度會歸零，確定離開？
+                終點就在眼前！<br>現在退出進度會歸零，確定離開？
             </h3>
             <button class="btn-3d btn-3d-blue" onclick="closeModal('modal-quit-challenge')" style="width: 100%; padding: 12px; font-size: 1.05rem;">
                 繼續努力
@@ -730,18 +730,18 @@
 
                     <div id="area-grammar-quiz" style="display: none; margin-top: 15px; padding: 0 2px; box-sizing: border-box; width: 100%;">
                         <h3 style="margin-top: 0; color: var(--duo-dark); text-align: center; font-size: 1.15rem;"><i class="fa-solid fa-pen-to-square"></i> 小試身手</h3>
-                        <p id="lbl-grammar-instruction" style="font-size: 0.9rem; color: #6b7280; text-align: center; margin-bottom: 10px;">請點擊下方字塊或使用鍵盤填入正確答案：</p>
+                        <p id="lbl-grammar-instruction" style="display: none;"></p>
                         <div id="container-grammar-questions" style="width: 100%; box-sizing: border-box; text-align: left !important;"></div>
                         
                         <!-- 點選字塊模式 -->
                         <div id="grammar-choices-wrapper">
-                            <p style="font-size: 0.9rem; color: #6b7280; text-align: center; margin: 15px 0 5px 0;">選項：</p>
+                            
                             <div id="container-grammar-choices" style="display: flex; gap: 8px; justify-content: center; flex-wrap: wrap;"></div>
                         </div>
 
                         <!-- 鍵盤輸入打字模式 -->
                         <div id="grammar-type-wrapper" style="display: none; width: 100%; max-width: 360px; margin: 12px auto 6px auto;">
-                            <input type="text" id="input-grammar-typed" class="vocab-input" placeholder="在當前填空打字，按 Enter 送出..." autocomplete="off" autocorrect="off" autocapitalize="none">
+                            <input type="text" id="input-grammar-typed" class="vocab-input" placeholder="請輸入答案" autocomplete="off" autocorrect="off" autocapitalize="none">
                         </div>
 
                         <!-- 檢查答案與切換鍵盤按鈕平行排版行 -->

@@ -778,6 +778,12 @@
 
         async function claimDailyLoginBonus() {
             if (!currentUser || !window.currentUserData) return;
+            // 還沒登入完成（登入視窗還開著）不跳獎勵視窗，等登入流程結束再領
+            const loginModal = byId('login-modal');
+            if (loginModal && loginModal.classList.contains('show')) {
+                setTimeout(() => claimDailyLoginBonus(), 1200);
+                return;
+            }
             const st = getDailyTasksState();
             if (st.loginClaimed) { updateDailyTaskBadge(); return; }
             st.loginClaimed = true;

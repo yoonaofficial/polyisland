@@ -242,7 +242,7 @@
             if (typedInput && grammarInputMode === 'type') {
                 const value = userGrammarAnswers[activeBlankIndex] || '';
                 if (typedInput.value !== value) typedInput.value = value;
-                const placeholder = `請填寫第 ${activeBlankIndex + 1} 空格，按 Enter 下一空...`;
+                const placeholder = '請輸入答案';
                 if (typedInput.placeholder !== placeholder) typedInput.placeholder = placeholder;
             }
         }
@@ -289,7 +289,7 @@
             byId('area-grammar-quiz').style.display = 'block';
             byId('box-grammar-result').style.display = 'none';
             const instrElem = byId('lbl-grammar-instruction');
-            if (instrElem) { instrElem.style.display = 'block'; instrElem.innerText = '請點擊下方字塊或使用鍵盤填入正確答案：'; }
+            if (instrElem) { instrElem.style.display = 'none'; instrElem.innerText = ''; }
             const btnCheck = byId('btn-check-grammar');
             if (btnCheck) { btnCheck.style.display = 'block'; btnCheck.disabled = false; btnCheck.style.opacity = '1'; btnCheck.style.cursor = 'pointer'; btnCheck.innerHTML = '<i class="fa-solid fa-check"></i> 送出答案'; }
             const toggleModeBtn = byId('btn-grammar-mode-toggle');
@@ -394,11 +394,14 @@
 
             isGrammarQuizSubmitted = true;
 
+            // 答題後保留選項區字塊（圖2），只鎖定不可再點
             const choicesWrapper = byId('grammar-choices-wrapper');
-            if (choicesWrapper) choicesWrapper.style.display = 'none';
-
+            if (choicesWrapper && grammarInputMode !== 'type') choicesWrapper.style.display = 'block';
             const typeWrapper = byId('grammar-type-wrapper');
-            if (typeWrapper) typeWrapper.style.display = 'none';
+            if (typeWrapper && grammarInputMode === 'type') {
+                typeWrapper.style.display = 'block';
+                const ti = byId('input-grammar-typed'); if (ti) ti.disabled = true;
+            }
 
             const toggleModeBtn = byId('btn-grammar-mode-toggle');
             if (toggleModeBtn) toggleModeBtn.style.display = 'none';
@@ -488,7 +491,7 @@
                 actionBtn.onclick = () => { if (isLast) finishGrammarTask(); else { grammarQuizIndex++; renderGrammarQuizQuestion(); } };
             } else {
                 playSfx('warning');
-                resultText.innerText = "再接再勵！ 依照紅字提示微調，你一定行！";
+                resultText.innerText = "🎯 再接再厲！";
                 resultText.style.color = "#ff4b4b";
                 actionBtn.innerHTML = `<i class="fa-solid fa-rotate-right"></i> 再試一次`;
                 actionBtn.style.background = "#ff4b4b";

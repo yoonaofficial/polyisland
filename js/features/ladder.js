@@ -30,10 +30,13 @@
         const LADDER_FLUENCY = { wordSec: 6, sentBase: 4, sentPerChar: 0.5, sentMin: 6, sentMax: 25 };
         const LADDER_STAGE_TYPE = { 1: 'practice', 2: 'entry', 3: 'timed' };
         // 各題型在各階可使用的支援：free = 免費、paid = 花 1 提示點、off = 不提供；auto = 是否自動播放
+        // auto 規則（2026-12-20 定案）：單字跟讀全階不自動播放；單字選擇第 1 階不自動；
+        // 句子跟讀第 1、2 階不自動。直接挑戰第 2、3 階音檔只能按一次（ladderAuthorizeAudio 控管，按完變灰）；
+        // 單字跟讀直接挑戰第 1、3 階隱藏音檔鍵（ladderRenderProgress 控管）。
         const LADDER_SUPPORT = {
-            shadow:      { 1: { audio: 'free', peek: 'free', auto: true  }, 2: { audio: 'paid', peek: 'paid', auto: true  }, 3: { audio: 'free', peek: 'off', auto: true  } },
-            word_shadow: { 1: { audio: 'free', peek: 'free', auto: true  }, 2: { audio: 'paid', peek: 'off',  auto: true  }, 3: { audio: 'free', peek: 'off', auto: true  } },
-            word_choice: { 1: { audio: 'free', peek: 'off',  auto: true  }, 2: { audio: 'free', peek: 'off',  auto: true  }, 3: { audio: 'free', peek: 'off', auto: true  } },
+            shadow:      { 1: { audio: 'free', peek: 'free', auto: false }, 2: { audio: 'paid', peek: 'paid', auto: false }, 3: { audio: 'free', peek: 'off', auto: true  } },
+            word_shadow: { 1: { audio: 'free', peek: 'free', auto: false }, 2: { audio: 'paid', peek: 'off',  auto: false }, 3: { audio: 'free', peek: 'off', auto: false } },
+            word_choice: { 1: { audio: 'free', peek: 'off',  auto: false }, 2: { audio: 'free', peek: 'off',  auto: true  }, 3: { audio: 'free', peek: 'off',  auto: true  } },
             blocks:      { 1: { audio: 'free', peek: 'free', auto: true  }, 2: { audio: 'free', peek: 'paid', auto: true  }, 3: { audio: 'free', peek: 'off', auto: true  } }
         };
         const LADDER_TIMER_KEY = { shadow: 'shadow', word_shadow: 'word-shadow', word_choice: 'word-choice', blocks: 'blocks' };
@@ -270,7 +273,7 @@
                 if (seen.has(c.rawId)) continue;
                 seen.add(c.rawId);
                 let lv = Math.max(1, Math.min(3, c.st.lv || 1));
-                if (S.route === 'direct') lv = Math.max(lv, 2);
+                if (S.route === 'direct' || S.mode === 'blocks') lv = Math.max(lv, 2);
                 picked.push({
                     key: `R:${c.lessonKey}:${c.stateKey}`, stateKey: c.stateKey, ref: ladderReviewRef(S.mode, c.row, c.idx),
                     idx: coreCount + picked.length, prev: c.st, lv, mastered: false, review: false,
@@ -343,8 +346,6 @@
         }
 
         /* ---------- 單字列表頁 ---------- */
-        function ladderFavKey(r) { return 'W:' + ladderRawId(r); }
-        function ladderIsFav(r) { const f = (window.currentUserData && window.currentUserData.favoriteWords) || {}; return !!f[ladderFavKey(r)]; }
 
         function ladderOpenWordList() {
             const e = ladderPendingEntry;
@@ -353,18 +354,17 @@
             const sm = ((window.currentUserData && window.currentUserData.lessonSummary) || {})[ladderLessonKey(e.lesson, 'word_shadow', e.unitId)];
             byId('ld-list-sub').innerText = `共 ${ladderListRows.length} 個單字` + ((sm && sm.n) ? `｜已熟練 ${sm.m || 0}/${sm.n}` : '');
             byId('ld-word-list').innerHTML = ladderListRows.map((r, i) => {
-                const pos = r.pos ? `(${ladderEsc(r.pos)}) ` : '';
-                const fav = ladderIsFav(r);
+                const pos = getItemField(r, 'pos');   // 詞性欄名 pos（大小寫不敏感）
                 return `<div class="ld-word-row">
                     <div class="ld-w-main">
                         <div class="ld-w-text">${ladderEsc(r.text)}</div>
+                        ${pos ? `<div class="ld-w-pos">${ladderEsc(pos)}</div>` : ''}
                     </div>
                     <div class="ld-w-side">
                         <div class="ld-w-actions">
-                            <button class="ld-icon-btn ld-fav-btn ${fav ? 'on' : ''}" id="ld-fav-${i}" onclick="ladderToggleFav(${i})" title="收藏"><i class="${fav ? 'fa-solid' : 'fa-regular'} fa-bookmark"></i></button>
                             <button class="ld-icon-btn ld-play-btn" onclick="ladderPlayListWord(${i})" title="播放發音"><i class="fa-solid fa-volume-high"></i></button>
                         </div>
-                        <div class="ld-w-mean">${pos}${ladderEsc(getWordTranslation(r))}</div>
+                        <div class="ld-w-mean">${ladderEsc(getWordTranslation(r))}</div>
                     </div>
                 </div>`;
             }).join('');
@@ -382,26 +382,6 @@
             } catch (error) {
                 console.error(error);
                 showCoinToast('發音載入失敗，請確認網路後再試一次');
-            }
-        }
-
-        function ladderToggleFav(i) {
-            const r = ladderListRows[i];
-            if (!r || !window.currentUserData) return;
-            const key = ladderFavKey(r);
-            const ud = window.currentUserData;
-            ud.favoriteWords = ud.favoriteWords || {};
-            const on = !ud.favoriteWords[key];
-            if (on) ud.favoriteWords[key] = 1; else delete ud.favoriteWords[key];
-            const btn = byId('ld-fav-' + i);
-            if (btn) {
-                btn.classList.toggle('on', on);
-                btn.innerHTML = `<i class="${on ? 'fa-solid' : 'fa-regular'} fa-bookmark"></i>`;
-            }
-            if (currentUser) {
-                db.collection('users').doc(currentUser.uid).set(
-                    { favoriteWords: { [key]: on ? 1 : firebase.firestore.FieldValue.delete() } }, { merge: true }
-                ).catch(err => console.error('LADDER: 更新收藏失敗', err));
             }
         }
 
@@ -462,6 +442,7 @@
                 let lv = st ? Math.max(1, Math.min(3, st.lv || 1)) : 1;
                 if (st && st.ok) lv = 3;                         // 學過的題目只要再驗證一次
                 if (S.route === 'direct') lv = Math.max(lv, 2);  // 直接挑戰：從第 2 階開始考
+                if (S.mode === 'blocks') lv = Math.max(lv, 2);   // 字塊重組取消第一階段：熱身後直接第二階
                 return { key: keys[idx], ref: ref, idx: idx, prev: st, lv: lv, mastered: false, review: false,
                          wrong: 0, hints: 0, retries: 0, due: idx, needTeach: false, touched: false };
             });
@@ -471,7 +452,7 @@
             S.items = S.items.concat(reviewItems);
             S.phase = 'ladder';
 
-            const warm = (S.route === 'standard' && LADDER_WARMUP_ENABLED) ? S.items.filter(i => i.lv === 1) : [];
+            const warm = (S.route === 'standard' && LADDER_WARMUP_ENABLED) ? S.items.filter(i => i.lv === 1 || (S.mode === 'blocks' && !i.isReview && !(i.prev && i.prev.ok))) : [];
             if (warm.length) ladderShowCardPage(warm, { mode: 'warmup', onDone: () => ladderPresentNext() });
             else ladderPresentNext();
         }
@@ -544,43 +525,8 @@
             if (c.stage === 3) ladderStartFluency();
         }
 
-        function ladderRewardSound(tier, combo) {
-            try {
-                const AC = window.AudioContext || window.webkitAudioContext;
-                if (!AC) return;
-                const ctx = ladderRewardSound._ctx || (ladderRewardSound._ctx = new AC());
-                if (ctx.state === 'suspended') ctx.resume();
-                const lift = Math.pow(2, Math.min(combo || 0, 12) / 24);
-                const notes = (tier < 0 ? [220, 165] : tier === 0 ? [660] : tier === 1 ? [660, 880] : tier === 2 ? [660, 880, 1100] : [660, 880, 1100, 1320, 1760]).map(f => f * lift);
-                notes.forEach((freq, i) => {
-                    const o = ctx.createOscillator(), g = ctx.createGain();
-                    o.type = tier < 0 ? 'sine' : 'triangle';
-                    o.frequency.value = freq;
-                    const start = ctx.currentTime + i * 0.09;
-                    g.gain.setValueAtTime(0.0001, start);
-                    g.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
-                    g.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
-                    const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 3200;
-                    o.connect(g); g.connect(flt); flt.connect(ctx.destination);
-                    const dly = ctx.createDelay(); dly.delayTime.value = 0.11;
-                    const fb = ctx.createGain(); fb.gain.value = 0.18;
-                    flt.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(ctx.destination);
-                    o.start(start); o.stop(start + 0.3);
-                });
-            } catch (e) {}
-        }
         function ladderShowRewardPop(title, xp, combo) {
-            let el = byId('ld-reward-pop');
-            if (!el) { el = document.createElement('div'); el.id = 'ld-reward-pop'; document.body.appendChild(el); }
-            const tier = xp < 0 ? -1 : xp >= 150 ? 3 : xp >= 100 ? 2 : xp >= 30 ? 1 : 0;
-            el.className = 'ld-reward-pop tier-' + (tier < 0 ? 'miss' : tier) + (combo >= 5 ? ' combo-hot' : '');
-            const sparks = tier >= 1 ? Array.from({length: tier * 8}, (_, i) => `<span class="ld-spark" style="--a:${i * (360 / (tier * 8))}deg;--d:${60 + tier * 35}px"></span>`).join('') : '';
-            el.innerHTML = sparks + `<div class="ld-reward-title">${ladderEsc(title)}</div><div class="ld-reward-xp">${xp >= 0 ? '+' : ''}${xp} XP</div>` +
-                (combo >= 2 ? `<div class="ld-reward-combo">${combo} COMBO</div>` : '');
-            el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
-            ladderRewardSound(tier, combo);
-            clearTimeout(el._hideTimer);
-            el._hideTimer = setTimeout(() => el.classList.remove('show'), tier >= 2 ? 1900 : 1400);
+            // 2026-12-20 定案：取消答題後 XP 跳字動畫與合成音效（XP 照給，結算照顯示；答對/答錯音效用原音檔）
         }
         function ladderNoteAnswerStarted(method) {
             const c = ladderSession.current;
@@ -676,11 +622,9 @@
                 S.combo = 0;
                 it.retries++;
                 it.wrong++;
-                if (S.route === 'direct') {
-                    if (it.lv >= 2) it.needTeach = true;
-                    it.lv = Math.max(1, it.lv - 1);
-                    ladderApplyDirectWrongPenalty();
-                } else if (it.lv >= 2) { it.lv = 1; it.needTeach = true; }
+                // 全模式錯題只退一階（3→2、2→1、1 維持），不出現熱身字卡；字塊重組無第一階段，下限第 2 階
+                it.lv = Math.max(S.mode === 'blocks' ? 2 : 1, it.lv - 1);
+                if (S.route === 'direct') ladderApplyDirectWrongPenalty();
                 it.due = S.presented + LADDER_RETRY_GAP - 1;
                 if (it.retries > LADDER_MAX_RETRY) it.review = true;
             }
@@ -713,7 +657,7 @@
             } else {
                 S.combo = 0;
                 it.mastered = false; it.review = true;
-                it.lv = (S.route === 'direct') ? 2 : 1;   // Boss 答錯：列入待複習，直接挑戰退一階
+                it.lv = 2;   // Boss 答錯：列入待複習，全模式只退一階（3→2）
                 ladderApplyDirectWrongPenalty();
             }
             S.bossIndex++;
@@ -858,14 +802,27 @@
         }
 
         // kind：'press' 玩家按播放鍵｜'auto' 出題時自動播放｜其他（沒帶）作答後的回饋播放，一律免費
+        const LADDER_AUDIO_BTN_ID = { shadow: 'btn-play-audio', word_shadow: 'btn-word-shadow-play-audio', word_choice: 'btn-word-choice-play', blocks: 'btn-play-block-audio' };
+        function ladderGreyAudioBtn() {
+            const btn = byId(LADDER_AUDIO_BTN_ID[ladderSession.mode]);
+            if (btn) { btn.disabled = true; btn.classList.add('ld-audio-used'); }
+        }
         function ladderAuthorizeAudio(kind) {
             if (!ladderSession.active || !ladderSession.current) return true;
             if (kind !== 'press' && kind !== 'auto') return true;
             if (isCurrentQuestionAnswered) return true;
+            const S = ladderSession, c = S.current;
             const sup = ladderSupportNow();
             if (kind === 'auto') return !!sup.auto;
+            // 直接挑戰第 2、3 階：音檔只能按一次，按完變灰（不花提示點）
+            if (S.route === 'direct' && c.stage >= 2) {
+                if (c.audioPressUsed) return false;
+                c.audioPressUsed = true;
+                ladderGreyAudioBtn();
+                return true;
+            }
             if (sup.audio !== 'paid') return true;
-            if (ladderSession.current.audioPaid) return true;
+            if (c.audioPaid) return true;
             return ladderSpendHint('audio');
         }
 
@@ -951,6 +908,14 @@
             dots.querySelectorAll('i').forEach((d, idx) => d.classList.toggle('on', (idx + 1) <= stage));
 
             const sup = ladderSupportNow();
+            const audioBtn = byId(LADDER_AUDIO_BTN_ID[mode]);
+            if (audioBtn) {
+                const hideAudio = (mode === 'word_shadow' && S.route === 'direct' && c && c.stage !== 2);
+                if (hideAudio) audioBtn.style.display = 'none';
+                const usedOnce = !!(c && c.audioPressUsed);
+                audioBtn.disabled = usedOnce;
+                audioBtn.classList.toggle('ld-audio-used', usedOnce);
+            }
             card.classList.toggle('ld-paid-audio', sup.audio === 'paid' && !(c && c.audioPaid));
             card.classList.toggle('ld-paid-peek', sup.peek === 'paid' && !(c && c.peekPaid));
         }

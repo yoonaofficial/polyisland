@@ -88,15 +88,27 @@
         function refreshPeekCards() {
             let peekMode = (activeChallengeType === 'practice' || activeChallengeType === 'entry');
             if (ladderSession.active && ladderSession.current) peekMode = peekMode && ladderSupportNow().peek !== 'off';
+            // 句子跟讀第三階段（標準路線）：右邊改燈泡，點了顯示關鍵字；直接挑戰不給
+            const keywordBulb = ladderSession.active && ladderSession.mode === 'shadow' &&
+                ladderSession.route === 'standard' && ladderSession.current && ladderSession.current.stage === 3;
             if (!__peekCards) __peekCards = Array.from(document.querySelectorAll('.sl-card[data-peek]'));
             __peekCards.forEach(card => {
-                setClass(card, 'peek-mode', peekMode);
+                const isShadowCard = !!card.querySelector('#lbl-target-text');
+                setClass(card, 'peek-mode', peekMode || (keywordBulb && isShadowCard));
+                setClass(card, 'keyword-bulb', !!(keywordBulb && isShadowCard));
                 setClass(card, 'peek-open', false);
+                const btn = card.querySelector('.sl-peek-btn');
+                if (btn) {
+                    const icon = btn.querySelector('i');
+                    if (icon) icon.className = (keywordBulb && isShadowCard) ? 'fa-solid fa-lightbulb' : 'fa-solid fa-magnifying-glass';
+                    btn.title = (keywordBulb && isShadowCard) ? '看關鍵字' : '看中文';
+                }
             });
         }
         function togglePeek(btn) {
             const card = btn ? btn.closest('.sl-card') : null;
             if (card) {
+                if (card.classList.contains('keyword-bulb')) { card.classList.toggle('peek-open'); return; }
                 if (ladderSession.active && !ladderAuthorizePeek(card)) return;
                 card.classList.toggle('peek-open');
             }

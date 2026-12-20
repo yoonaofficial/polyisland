@@ -24,8 +24,9 @@
                 } else if (activeMode === 'word_shadow') {
                     const recBtn = document.getElementById('btn-word-shadow-start-record');
                     const resetBtn = document.getElementById('btn-reset-word-shadow');
-                    if (recBtn) { recBtn.style.display = 'inline-flex'; recBtn.disabled = false; }
-                    if (resetBtn) resetBtn.style.display = 'inline-flex';
+                    // 錄音鍵消失時，左邊橘色重置鍵一起消失（與其他關卡一致）
+                    if (recBtn) recBtn.style.display = 'none';
+                    if (resetBtn) resetBtn.style.display = 'none';
                 } else if (activeMode === 'shadow') {
                     const recBtn = document.getElementById('btn-start-record');
                     const resetBtn = document.getElementById('btn-reset-shadow');

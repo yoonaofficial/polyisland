@@ -19,7 +19,8 @@
 
             const is0ALevel = (normalizeLevelStr(currentConfig.level) === '0A');
             const isHard = (activeChallengeType === 'timed' || (activeChallengeType === 'entry' && !is0ALevel));
-            if (isHard) {
+            const ladderStage1 = ladderSession.active && ladderSession.current && ladderSession.current.stage === 1;
+            if (isHard || ladderStage1) {   // 單字跟讀第一階段不顯示音標（羅馬/韓文音標）
                 subElem.innerText = "音標佔位";
                 subElem.style.visibility = "hidden";
                 return;
@@ -320,16 +321,18 @@
                     playWordAudio();
                     markQuestionAnswered(wordIndex);
                 } else {
-                    scoreBadge.innerHTML = `${getRandomFailNotice()}<br><span style="color:#b91c1c; font-size:1.05rem;">正確答案是：【${correctKorean}】</span>`;
+                    scoreBadge.innerHTML = getRandomFailNotice();   // 回饋框只留鼓勵字樣，不顯示答案
                     scoreBadge.style.color = "#ff4b4b";
-                    targetTextElem.innerText = correctKorean;
+                    targetTextElem.innerText = correctKorean;   // 答案顯示在題目框（與答對時一樣）
                     targetTextElem.style.visibility = "visible";
-
+                    const nativeTransW = getWordTranslation(item);
+                    choiceSubElem.innerText = nativeTransW ? `${nativeTransW}` : "";
+                    choiceSubElem.style.visibility = nativeTransW ? "visible" : "hidden";
                     choiceBtns.forEach(btn => {
-                        if (btn.innerText.trim() === correctKorean) {
-                            btn.style.border = '3px solid #58cc02';
-                            btn.style.backgroundColor = '#dcfce7';
-                            btn.style.boxShadow = '0 0 12px rgba(88, 204, 2, 0.6)';
+                        if (btn.innerText.trim() === String(selectedText).trim()) {
+                            btn.style.border = '3px solid #ff4b4b';
+                            btn.style.backgroundColor = '#fee2e2';
+                            btn.style.color = '#b91c1c';
                         }
                     });
 
@@ -365,16 +368,17 @@
                     playWordAudio();
                     markQuestionAnswered(wordIndex);
                 } else {
-                    scoreBadge.innerHTML = `${getRandomFailNotice()}<br><span style="color:#b91c1c; font-size:1.05rem;">正確答案是：【${correctMeaning}】</span>`;
+                    scoreBadge.innerHTML = getRandomFailNotice();   // 回饋框只留鼓勵字樣，不顯示答案
                     scoreBadge.style.color = "#ff4b4b";
-                    targetTextElem.innerText = item.text || "";
+                    targetTextElem.innerText = item.text || "";   // 答案顯示在題目框（與答對時一樣）
                     targetTextElem.style.visibility = "visible";
-
+                    choiceSubElem.innerText = correctMeaning ? `${correctMeaning}` : "";
+                    choiceSubElem.style.visibility = correctMeaning ? "visible" : "hidden";
                     choiceBtns.forEach(btn => {
-                        if (btn.innerText.trim() === correctMeaning) {
-                            btn.style.border = '3px solid #58cc02';
-                            btn.style.backgroundColor = '#dcfce7';
-                            btn.style.boxShadow = '0 0 12px rgba(88, 204, 2, 0.6)';
+                        if (btn.innerText.trim() === String(selectedText).trim()) {
+                            btn.style.border = '3px solid #ff4b4b';
+                            btn.style.backgroundColor = '#fee2e2';
+                            btn.style.color = '#b91c1c';
                         }
                     });
 

@@ -154,8 +154,9 @@ function displayQuestion() {
                     transElem.innerText = "";
                     transElem.style.display = 'block';
                     if (playAudioBtn) playAudioBtn.style.display = "none";
+                    // 第三階段隱藏關鍵字；標準路線點題目卡右邊燈泡才顯示（answer-layout refreshPeekCards）
                     hintElem.innerText = q.hint ? `提示：${q.hint.trim()}` : '';
-                    hintElem.style.display = q.hint ? "inline-block" : "none";
+                    hintElem.style.display = "none";
                 } else if (isSentenceKeywordMode) {
                     targetTextElem.innerText = q.text || "題目";
                     targetTextElem.style.visibility = "hidden";
@@ -216,8 +217,8 @@ function displayQuestion() {
                         }
                     } else {
                         if (activeChallengeType === 'practice' || activeChallengeType === 'entry') {
-                            blocksInstrTitle.innerText = "請將聽到的內容完成句子";
-                            blocksInstrTitle.style.display = 'inline-block';
+                            blocksInstrTitle.innerText = "";
+                            blocksInstrTitle.style.display = 'none';
                         } else if (activeChallengeType === 'timed') {
                             blocksInstrTitle.innerText = "完成句子";
                             blocksInstrTitle.style.display = 'inline-block';
@@ -273,23 +274,50 @@ function displayQuestion() {
             const optionsFragment = document.createDocumentFragment();
             const answerFragment = document.createDocumentFragment();
             q.options.forEach((optText, optIdx) => {
-                const isUsed = selectedBlockIndices.includes(optIdx);
+                if (selectedBlockIndices.includes(optIdx)) return;   // 已選字塊移到答題框，不留在原位變暗
                 const btn = document.createElement('div');
-                btn.className = 'block-chip' + (isUsed ? ' used' : '') + (isCurrentQuestionAnswered ? ' locked-chip' : '');
+                btn.className = 'block-chip draggable-chip' + (isCurrentQuestionAnswered ? ' locked-chip' : '');
                 btn.innerText = optText;
-
+                btn.setAttribute('draggable', isCurrentQuestionAnswered ? 'false' : 'true');
+                const syncTyped = () => { const t = byId('input-block-typed'); if (t) t.value = selectedBlockIndices.map(i => q.options[i]).join(''); };
                 btn.onclick = () => {
-                    if (isCurrentQuestionAnswered) return;
+                    if (isCurrentQuestionAnswered || btn.dataset.wasDragged === 'true') { btn.dataset.wasDragged = 'false'; return; }
                     selectedBlockIndices.push(optIdx);
-                    renderBlocks();
-                    
-                    const typedInput = byId('input-block-typed');
-                    if (typedInput) {
-                        typedInput.value = selectedBlockIndices.map(i => q.options[i]).join('');
-                    }
+                    renderBlocks(); syncTyped();
+                };
+                btn.ondragstart = (e) => { if (isCurrentQuestionAnswered) return; draggedBlockOrderIndex = null; btn.dataset.poolIndex = optIdx; e.dataTransfer.setData('text/plain', 'pool:' + optIdx); e.dataTransfer.effectAllowed = 'move'; btn.dataset.wasDragged = 'true'; };
+                btn.ondragend = () => setTimeout(() => { btn.dataset.wasDragged = 'false'; }, 100);
+                btn.ontouchstart = () => { if (!isCurrentQuestionAnswered) btn.dataset.touchMoved = 'false'; };
+                btn.ontouchmove = () => { btn.dataset.touchMoved = 'true'; };
+                btn.ontouchend = (e) => {
+                    if (isCurrentQuestionAnswered || btn.dataset.touchMoved !== 'true') return;
+                    const t = e.changedTouches[0];
+                    const el = document.elementFromPoint(t.clientX, t.clientY);
+                    if (el && el.closest('#zone-answer')) { selectedBlockIndices.push(optIdx); renderBlocks(); syncTyped(); }
                 };
                 optionsFragment.appendChild(btn);
             });
+            // 答題框/字塊池拖放目標（自由拖移：池→答題框、答題框→池）
+            const syncTypedAll = () => { const t = byId('input-block-typed'); if (t) t.value = selectedBlockIndices.map(i => q.options[i]).join(''); };
+            if (zoneAnswer) {
+                zoneAnswer.ondragover = (e) => e.preventDefault();
+                zoneAnswer.ondrop = (e) => {
+                    e.preventDefault();
+                    const data = e.dataTransfer.getData('text/plain') || '';
+                    if (data.startsWith('pool:')) { const oi = parseInt(data.slice(5), 10); if (!selectedBlockIndices.includes(oi)) selectedBlockIndices.push(oi); renderBlocks(); syncTypedAll(); }
+                };
+            }
+            if (zoneOptions) {
+                zoneOptions.ondragover = (e) => e.preventDefault();
+                zoneOptions.ondrop = (e) => {
+                    e.preventDefault();
+                    if (draggedBlockOrderIndex !== null && draggedBlockOrderIndex !== undefined) {
+                        selectedBlockIndices.splice(draggedBlockOrderIndex, 1);
+                        draggedBlockOrderIndex = null;
+                        renderBlocks(); syncTypedAll();
+                    }
+                };
+            }
 
             selectedBlockIndices.forEach((optIdx, orderIdx) => {
                 const btn = document.createElement('div');
@@ -436,6 +464,7 @@ function displayQuestion() {
                 return;
             }
 
+            if (ladderSession.active && ladderSession.current && ladderSession.current.stage === 3 && typeof ladderStopFluency === 'function') ladderStopFluency(false);   // 第三階段送出後停止倒數
             const scoreBadge = byId('lbl-block-score');
 
             const transElem = byId('lbl-block-translation');
@@ -443,8 +472,8 @@ function displayQuestion() {
                 transElem.innerText = q.translation || "";
             }
 
-            // 挑戰模式：作答後題目卡顯示正確的韓文句子
-            if (activeChallengeType === 'timed') {
+            // 作答後題目卡顯示正確的韓文句子（全階段一致，答案不進回饋框）
+            if (true) {
                 const instrElem = byId('lbl-blocks-instruction-title');
                 if (instrElem && q.fullText) {
                     instrElem.innerText = q.fullText;
@@ -468,12 +497,11 @@ function displayQuestion() {
             const isMatchVoice = Boolean(cleanVoice && (cleanUser === cleanVoice));
 
             if (isMatchFull || isMatchVoice) {
-                playSfx('correct');
-                scoreBadge.innerText = `🎉 完全正確！${(q.voice && q.voice.trim()) ? ` [${q.voice.trim()}]` : ''}`;
+                scoreBadge.innerText = getRandomPassPraise();
                 scoreBadge.style.color = "#58cc02";
                 markQuestionAnswered(currentIndex);
             } else {
-                scoreBadge.innerHTML = `${getRandomFailNotice()}<br><span style="color:#b91c1c; font-size:1.05rem;">你的答案：【${String(userSentence).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}】</span>`;
+                scoreBadge.innerHTML = getRandomFailNotice();   // 回饋框只留鼓勵字樣，不顯示答案
                 scoreBadge.style.color = "#ff4b4b";
 
                 isCurrentQuestionAnswered = true;

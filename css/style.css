@@ -2035,3 +2035,42 @@
 .ld-start-btn{background:var(--duo-green,#58cc02)!important;color:#fff!important}
 .ld-cards-btn{color:var(--duo-blue)!important;border-color:#dbeafe!important}
 .ld-reward-pop{transition:opacity .08s ease,transform .08s ease}
+
+/* ===== 2026-12-20 關卡修正：底部固定回饋框與按鍵（iPhone Safari safe-area / 100dvh） ===== */
+#step-word-list{display:none}
+#step-word-list.active{display:flex;flex-direction:column;max-height:calc(100dvh - 150px)}
+.ld-w-main{text-align:left}
+.ld-w-pos{font-size:.85rem;color:#94a3b8;font-weight:700;text-align:left;margin-top:2px}
+.ld-cards-btn,.ld-start-btn{background:var(--duo-blue)!important;color:#fff!important;border:none!important;box-shadow:0 4px 0 var(--duo-blue-shadow,#1899d6)!important}
+.ld-cards-btn{flex-direction:row!important;align-items:center;gap:6px;padding:0 18px;height:56px;border-radius:999px;font-size:1.05rem!important}
+.ld-cards-icon{border-color:#fff!important;color:#fff!important;width:26px;height:26px;font-size:.9rem}
+.ld-audio-used{opacity:.35!important;filter:grayscale(1);pointer-events:none}
+.block-chip.used{opacity:1;background:#fff} /* 字塊改移入答題框，不再原位變暗 */
+/* 單字選擇第三階段：答題後保留答題框 */
+.wc-layout.wc-typed .wc-area.is-answered #area-word-choice-type{visibility:visible!important}
+.wc-layout.wc-typed .wc-area .result-box{position:static!important;height:auto!important;min-height:76px;margin-top:10px}
+/* 燈泡關鍵字：打開才顯示提示，中文不顯示 */
+.shadow-layout .sl-card.keyword-bulb .sl-slot-trans .hint-text{display:none!important}
+.shadow-layout .sl-card.keyword-bulb.peek-open .sl-slot-trans .hint-text{display:inline-block!important}
+.shadow-layout .sl-card.keyword-bulb.peek-open .translation-text{visibility:hidden!important}
+/* 底部固定：回饋框在上、按鍵列在下（圖1相對位置），不隨內容捲動 */
+.shadow-layout.active .act-row,
+#step-grammar.active .block-action-parallel-row,
+.trace-layout.active .trace-act-row{
+  position:fixed;left:50%;transform:translateX(-50%);
+  width:min(468px,calc(100vw - 24px));
+  bottom:calc(12px + env(safe-area-inset-bottom));
+  z-index:90;margin:0;background:#fff;
+}
+.shadow-layout.active .result-box,
+#step-grammar.active #box-grammar-result,
+.trace-layout.active .trace-result-box{
+  position:fixed!important;left:50%;transform:translateX(-50%);
+  width:min(468px,calc(100vw - 24px));box-sizing:border-box;
+  bottom:calc(74px + env(safe-area-inset-bottom));
+  height:76px;min-height:76px;z-index:89;margin:0!important;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+}
+#step-grammar.active #box-grammar-result{height:auto;min-height:76px}
+#step-grammar.active #box-grammar-result .btn-confirm{position:fixed;left:50%;transform:translateX(-50%);width:min(468px,calc(100vw - 24px));bottom:calc(12px + env(safe-area-inset-bottom));height:54px;z-index:91;margin:0!important}
+.shadow-layout.active,.trace-layout.active,#step-grammar.active{padding-bottom:170px}
