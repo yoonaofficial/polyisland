@@ -266,8 +266,8 @@
         function autoPlayChatQuestionAudio() {
             const curRound = chatRounds[chatRoundIndex];
             if (!curRound) return;
+            if (activeChallengeType === 'practice') return;   // 練習模式不主動播放音檔
             if (chatRole === 'B') playAudioOrTTS(curRound.aAudio, curRound.aText, 0.85);
-            else if (activeChallengeType === 'practice') playAudioOrTTS(curRound.aAudio, curRound.aText, 0.85);
         }
 
         function playChatTargetAudio() {

@@ -41,6 +41,7 @@
             let isRecording = false;
             let isToggling = false; 
             let selectedBlockIndices = [];
+            let blockChipMarks = null;   // 字塊答題後逐位對錯標記（錯=紅）
             let blockInputMode = 'click';
             let draggedBlockOrderIndex = null;
 
@@ -177,7 +178,6 @@
                     title: '🧩 字塊重組玩法說明',
                     content: `
                         <strong>1. 三階模式：</strong> 標準路線先熱身，每題由第 1 階爬到第 3 階；直接挑戰跳過熱身，0 星扣 1 顆愛心。<br>
-                        <strong>2. 標題引導：</strong> 0A 入門模式顯示「請將聽到的字母依序找出來」，挑戰模式顯示「完成單字」；其他程度入門與練習顯示「請將聽到的內容完成句子」，挑戰模式顯示「完成句子」！<br>
                         <strong>2. 聽音辨義：</strong> 挑戰模式與入門模式預設播放音檔，隱藏中文翻譯；回答完畢後將自動顯示完整翻譯與正解！<br>
                         <strong>3. 鍵盤輸入：</strong> 挑戰模式強制鎖定為鍵盤打字輸入作答，挑戰打字手速與拼寫精準度！<br>
                         <strong>4. 自由切換：</strong> 練習與入門模式可點選檢查答案旁的鍵盤/字塊圖標自由切換作答方式。<br>

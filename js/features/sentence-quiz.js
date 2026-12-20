@@ -203,29 +203,10 @@ function displayQuestion() {
                 }
 
                 const blocksInstrTitle = byId('lbl-blocks-instruction-title');
-                if (blocksInstrTitle) {
+                if (blocksInstrTitle) {   // 題目框不顯示「完成句子」等引導字樣，答題後才顯示正確句子
                     blocksInstrTitle.classList.remove('is-answer');
-                    if (is0ALevel) {
-                        if (activeChallengeType === 'entry') {
-                            blocksInstrTitle.innerText = "請將聽到的字母依序找出來";
-                            blocksInstrTitle.style.display = 'inline-block';
-                        } else if (activeChallengeType === 'timed') {
-                            blocksInstrTitle.innerText = "完成單字";
-                            blocksInstrTitle.style.display = 'inline-block';
-                        } else {
-                            blocksInstrTitle.style.display = 'none';
-                        }
-                    } else {
-                        if (activeChallengeType === 'practice' || activeChallengeType === 'entry') {
-                            blocksInstrTitle.innerText = "";
-                            blocksInstrTitle.style.display = 'none';
-                        } else if (activeChallengeType === 'timed') {
-                            blocksInstrTitle.innerText = "完成句子";
-                            blocksInstrTitle.style.display = 'inline-block';
-                        } else {
-                            blocksInstrTitle.style.display = 'none';
-                        }
-                    }
+                    blocksInstrTitle.innerText = "";
+                    blocksInstrTitle.style.display = 'none';
                 }
 
                 if (activeChallengeType === 'practice' || activeChallengeType === 'entry') {
@@ -249,6 +230,7 @@ function displayQuestion() {
                 if (blkStage) blkStage.classList.toggle('compact', activeChallengeType === 'timed');   // 挑戰模式只用鍵盤輸入，不需要字塊池
 
                 selectedBlockIndices = [];
+                blockChipMarks = null;
                 renderBlocks();
                 switchBlockInputMode(blockInputMode);
                 
@@ -374,7 +356,8 @@ function displayQuestion() {
 
             selectedBlockIndices.forEach((optIdx, orderIdx) => {
                 const btn = document.createElement('div');
-                btn.className = 'block-chip draggable-chip' + (isCurrentQuestionAnswered ? ' locked-chip' : '');
+                btn.className = 'block-chip draggable-chip' + (isCurrentQuestionAnswered ? ' locked-chip' : '')
+                    + (isCurrentQuestionAnswered && blockChipMarks ? (blockChipMarks[orderIdx] ? ' chip-correct' : ' chip-wrong') : '');
                 btn.innerText = q.options[optIdx];
                 btn.setAttribute('draggable', 'false');
                 btn.dataset.orderIndex = orderIdx;
@@ -516,7 +499,23 @@ function displayQuestion() {
                     byId('btn-finish-blocks').style.display = 'block';
                 }
             }
+            // 標記每個字塊對錯：依正確句子順序逐位比對，錯的字塊變紅（同單字選擇錯題）
+            blockChipMarks = computeBlockChipMarks(q);
             renderBlocks();
+        }
+
+        function computeBlockChipMarks(q) {
+            const clean = (t) => String(t || '').replace(/[\s.,!?~。？！、]/g, '');
+            const full = clean(q.fullText);
+            const expected = [];
+            let pos = 0;
+            const pool = (q.options || []).map(clean).filter(Boolean).sort((a, b) => b.length - a.length);
+            while (pos < full.length) {
+                const hit = pool.find(t => full.startsWith(t, pos));
+                if (!hit) break;
+                expected.push(hit); pos += hit.length;
+            }
+            return selectedBlockIndices.map((oi, i) => clean(q.options[oi]) === expected[i]);
         }
 
         function playBlockAudio(kind) {

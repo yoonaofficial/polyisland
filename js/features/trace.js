@@ -199,48 +199,6 @@
             drawTrack(strokeDef, '#475569', trackWidth);
             drawTrack(strokeDef, '#38bdf8', Math.max(4, size * 0.016), [1, 11]);
 
-            const pts = (strokeDef.points || []).map(pt => ({ x: pt.x * size, y: pt.y * size }));
-            if (pts.length < 2) return;
-            const start = pts[0];
-            const next = pts[1];
-            const end = pts[pts.length - 1];
-            const prev = pts[pts.length - 2];
-            const startAngle = Math.atan2(next.y - start.y, next.x - start.x);
-            const endAngle = Math.atan2(end.y - prev.y, end.x - prev.x);
-
-            // 終點藍色箭頭。
-            ctx.save();
-            ctx.translate(end.x, end.y);
-            ctx.rotate(endAngle);
-            ctx.beginPath();
-            ctx.moveTo(11, 0);
-            ctx.lineTo(-7, -8);
-            ctx.lineTo(-7, 8);
-            ctx.closePath();
-            ctx.fillStyle = '#1cb0f6';
-            ctx.fill();
-            ctx.restore();
-
-            // 起點藍色圓圈 + 白色方向箭頭。
-            ctx.beginPath();
-            ctx.arc(start.x, start.y, Math.max(16, size * 0.056), 0, Math.PI * 2);
-            ctx.fillStyle = '#1cb0f6';
-            ctx.fill();
-            ctx.save();
-            ctx.translate(start.x, start.y);
-            ctx.rotate(startAngle);
-            ctx.strokeStyle = '#ffffff';
-            ctx.lineWidth = 4;
-            ctx.lineCap = 'round';
-            ctx.lineJoin = 'round';
-            ctx.beginPath();
-            ctx.moveTo(-8, 0);
-            ctx.lineTo(7, 0);
-            ctx.moveTo(1, -6);
-            ctx.lineTo(8, 0);
-            ctx.lineTo(1, 6);
-            ctx.stroke();
-            ctx.restore();
         }
 
         function redrawTrace() {
@@ -324,9 +282,9 @@
                 playSfx('warning');   // 筆劃不正確
 
                 if (!isStartClose) {
-                    feedbackElem.innerText = "❌ 起點位置有偏差，請由藍色箭頭圓圈起筆！";
+                    feedbackElem.innerText = "❌ 起點位置有偏差，請由虛線起點起筆！";
                 } else if (!isDirectionOk) {
-                    feedbackElem.innerText = "❌ 書寫方向反了喔，請沿箭頭方向書寫！";
+                    feedbackElem.innerText = "❌ 書寫方向反了喔，請沿虛線方向書寫！";
                 } else {
                     feedbackElem.innerText = "❌ 軌跡不太對，再沿著筆畫軌道試一次！";
                 }
@@ -359,7 +317,7 @@
             updateTraceStrokeGuideUI(cur);
             drawCurrentStrokeGuide(cur);
             const feedbackElem = byId('lbl-trace-feedback');
-            feedbackElem.innerText = "已重寫，沿藍色虛線由箭頭起點書寫。";
+            feedbackElem.innerText = "已重寫，沿藍色虛線書寫。";
             feedbackElem.style.color = "#0284c7";
         }
 
@@ -394,12 +352,16 @@
             const cur = traceQuestions[traceIndex];
             
             byId('lbl-trace-progress').innerText = `${traceIndex + 1} / ${traceQuestions.length}`;
-            byId('lbl-trace-char-title').innerText = cur.name || cur.char;
+            const traceTitle = cur.name || cur.char || '';
+            const traceTitleMatch = traceTitle.match(/^(\S+)\s*(\[[^\]]+\])?\s*$/);
+            byId('lbl-trace-char-title').innerHTML = traceTitleMatch
+                ? `<span class="trace-char">${traceTitleMatch[1]}</span>` + (traceTitleMatch[2] ? `<span class="trace-char-pron">${traceTitleMatch[2]}</span>` : '')
+                : `<span class="trace-char">${traceTitle}</span>`;
             byId('btn-trace-next').style.display = 'none';
             byId('btn-finish-trace').style.display = 'none';
 
             const feedbackElem = byId('lbl-trace-feedback');
-            feedbackElem.innerText = "沿著藍色虛線，由箭頭起點書寫";
+            feedbackElem.innerText = "沿著藍色虛線書寫";
             feedbackElem.style.color = "#0284c7";
 
             const submitBtn = byId('btn-submit-trace');

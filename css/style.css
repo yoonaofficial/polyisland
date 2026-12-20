@@ -2093,3 +2093,66 @@
 /* 2026-12-20c：答題前回饋框不出現、不預留空白；答題後顯示在下一題上方 */
 .result-box.is-empty{display:none!important}
 #box-grammar-result[style*="display: none"]{display:none!important}
+
+/* 2026-12-20d 修復：單字選擇第三階段（打字）回饋框跑位。
+   根因：.wc-layout.wc-typed .wc-area .result-box{position:static!important} 權重高於底部固定規則，
+   使回饋框停在答題框下方且被 translateX(-50%) 推偏。此覆寫權重更高，回到下一題上方固定區。 */
+.shadow-layout.wc-layout.wc-typed.active .wc-area .result-box{
+  position:fixed!important;left:50%;transform:translateX(-50%);
+  width:min(468px,calc(100vw - 24px));box-sizing:border-box;
+  bottom:calc(74px + env(safe-area-inset-bottom));top:auto!important;
+  height:76px;min-height:76px;z-index:89;margin:0!important;
+  flex-direction:column;align-items:center;justify-content:center;
+}
+
+/* ===== 2026-12-20e 字塊第一排開始＋錯字塊紅色＋錄音狀態還原 ===== */
+.blk-layout #zone-answer{align-content:flex-start!important;justify-content:flex-start!important} /* 兩排高保留，字塊從第一排靠上靠左放，不置中 */
+.block-chip.chip-wrong{background:#fee2e2!important;border-color:#ff4b4b!important;color:#dc2626!important;opacity:1!important}
+.block-chip.chip-correct{background:#dcfce7!important;border-color:#58cc02!important;color:#15803d!important;opacity:1!important}
+/* 錄音中/未答題：回饋框回到答題框位置顯示辨識狀態（傍晚版行為），不以空白固定框蓋住麥克風鍵；答題後才固定在下一題上方 */
+.shadow-layout.active .ans-row:not(.is-answered) > .result-box{
+  position:absolute!important;inset:0;left:0;right:0;top:0;bottom:auto;transform:none;
+  width:auto;height:auto;min-height:0;margin:0!important;z-index:3;
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
+}
+.shadow-layout.active .ans-row:not(.is-answered) > .result-box.is-empty{display:none!important}
+.shadow-layout .ans-row:not(.is-answered) > .result-box > div:first-child{display:block!important}
+.shadow-layout .ans-row:not(.is-answered) > .result-box .score-badge{display:none!important}
+.shadow-layout.active .ans-row .ans-mic{z-index:95}
+
+/* ===== 2026-12-20f 字母臨摹標題右移＋字卡鍵同切換鍵＋關卡按鍵高度統一 =====
+   高度基準：關卡任務「下一步」(.btn-confirm) 實測 54px。
+   「上一步」「跳過對話」(.btn-grammar-sub) 不更動，不在此列。 */
+:root{--level-btn-h:54px}
+/* 字母臨摹：韓文字＋音標移到右上、題數 chip 下方；音標比字母小 */
+.trace-card{padding-top:80px}
+.trace-char-title{position:absolute;top:38px;right:12px;text-align:right;line-height:1.1}
+.trace-char{font-size:1.7rem;font-weight:900;color:#0f172a}
+.trace-char-pron{font-size:.95rem;font-weight:800;color:#64748b;margin-left:6px;vertical-align:baseline}
+/* 單字列表底部列：同關卡底部固定區（切換鍵左、送出答案位置右） */
+#step-word-list.active .ld-list-bar{
+  position:fixed;left:50%;transform:translateX(-50%);
+  width:min(468px,calc(100vw - 24px));
+  bottom:calc(12px + env(safe-area-inset-bottom));
+  z-index:90;margin:0;background:#fff;
+  display:flex;gap:8px;align-items:stretch;height:var(--level-btn-h);padding-top:0;
+}
+#step-word-list.active .ld-word-list{padding-bottom:calc(var(--level-btn-h) + 20px)}
+/* 字卡鍵：只留圖案，形狀同關卡內錄音/打字切換鍵 (.act-toggle) */
+.ld-cards-btn{
+  flex:0 0 var(--level-btn-h)!important;width:var(--level-btn-h);height:var(--level-btn-h)!important;
+  padding:0!important;border-radius:14px!important;font-size:1.15rem!important;cursor:pointer;
+  display:flex!important;flex-direction:row!important;align-items:center;justify-content:center;
+  background:#f1f5f9!important;color:#475569!important;
+  border:2px solid #e2e8f0!important;border-bottom-width:4px!important;box-shadow:none!important;
+}
+.ld-cards-btn:active{transform:translateY(2px);border-bottom-width:2px!important}
+.ld-cards-icon{border:none!important;width:auto;height:auto;font-size:1.15rem;font-weight:900;color:inherit!important}
+/* 開始挑戰：同送出答案位置與高度 */
+.ld-start-btn{flex:1;height:var(--level-btn-h)!important;border-radius:14px;font-size:1.05rem}
+/* 所有關卡底部按鍵列高度統一（送出/下一題/切換/重置/驗證） */
+.shadow-layout .act-row,.trace-act-row,#step-grammar .block-action-parallel-row,.shadow-layout .sl-step-row{height:var(--level-btn-h)}
+.shadow-layout .act-toggle,.trace-reset-btn{flex-basis:var(--level-btn-h);width:var(--level-btn-h);height:var(--level-btn-h)}
+.shadow-layout .sl-step-main,.shadow-layout .sl-step-side{height:var(--level-btn-h)}
+#step-grammar #btn-check-grammar,#step-grammar #btn-grammar-action{height:var(--level-btn-h)}
+#step-grammar.active #box-grammar-result .btn-confirm{height:var(--level-btn-h)}

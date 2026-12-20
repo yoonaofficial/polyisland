@@ -312,7 +312,7 @@
                 const activeLbl = getActiveRecognizedLbl();
                 if (activeLbl) activeLbl.innerText = "無法啟動麥克風，請點擊右側重置鍵後再試";
             } finally {
-                isToggling = false;   // 錄音切換不加延遲鎖
+                setTimeout(() => { isToggling = false; }, 300);   // 還原傍晚版切換鎖，避免 iOS 連點把剛啟動的錄音 abort
             }
         }
         (function initShadowLayoutObservers() {
