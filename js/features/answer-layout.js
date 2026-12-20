@@ -267,7 +267,7 @@
             evaluateUserSpeech();
 
             // 送出後輸入框由「辨識結果」取代（同一個位置）
-            if (input) { input.blur(); input.value = ''; }
+            if (input) { input.blur(); }   // 答題後保留答題框與輸入內容
             syncMicButtonsForAnswerMode();
         }
 
@@ -312,7 +312,7 @@
                 const activeLbl = getActiveRecognizedLbl();
                 if (activeLbl) activeLbl.innerText = "無法啟動麥克風，請點擊右側重置鍵後再試";
             } finally {
-                setTimeout(() => { isToggling = false; }, 300);
+                isToggling = false;   // 錄音切換不加延遲鎖
             }
         }
         (function initShadowLayoutObservers() {

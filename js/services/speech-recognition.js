@@ -425,6 +425,7 @@
 
         /* ===== 比對語音結果函式：點擊比對答案後，入門與挑戰模式隱藏提示，且句子跟讀入門模式顯示翻譯 ===== */
         function evaluateUserSpeech() {
+            if (typeof ladderStopFluencyOnSubmit === 'function') ladderStopFluencyOnSubmit();
             if (!lastRecognizedSpeechText) return alert("尚未取得辨識結果，請重新錄音！");
 
             hideRecordingControls();

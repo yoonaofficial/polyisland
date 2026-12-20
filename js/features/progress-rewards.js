@@ -554,7 +554,7 @@
             } else if (kind === 'shield' && badges >= 1 && confirm('用 1 枚星徽換 1 個容錯護盾？')) {
                 window.currentUserData.starBadges = badges - 1;
                 window.currentUserData.shields = getShields() + 1;
-            } else { showCoinToast('星徽不足：直接挑戰 3 星或 Boss 全流利可獲得'); return; }
+            } else { showCoinToast('星徽不足：直接挑戰 3 星可獲得'); return; }
             await persistEconomyExtras();
             showCoinToast('⭐ 兌換完成');
         }

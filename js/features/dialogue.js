@@ -260,7 +260,7 @@
                 }
 
             }
-            if (autoPlayOpponent) setTimeout(autoPlayChatQuestionAudio, 350);
+            if (autoPlayOpponent) autoPlayChatQuestionAudio();
         }
 
         function autoPlayChatQuestionAudio() {

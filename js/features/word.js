@@ -129,7 +129,7 @@
                 byId('lbl-word-shadow-recognized-text').innerText = "-";
                 byId('lbl-word-shadow-score').innerText = "判定結果：--";
                 byId('lbl-word-shadow-score').style.color = "#58cc02";
-                setTimeout(() => playWordAudio('auto'), 250);
+                playWordAudio('auto');
 
             } else {
                 byId('lbl-word-choice-progress').innerText = `${wordIndex + 1} / ${wordQuestions.length}`;
@@ -290,6 +290,7 @@
         }
 
         function checkWordChoiceAnswer(selectedText) {
+            if (typeof ladderStopFluencyOnSubmit === 'function') ladderStopFluencyOnSubmit();
             if (isCurrentQuestionAnswered) return;
             const choiceBtns = document.querySelectorAll('.btn-vocab-choice');
             choiceBtns.forEach(btn => btn.disabled = true);

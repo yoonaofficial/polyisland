@@ -62,7 +62,7 @@
 | `js/features/roadmap-navigation.js` | 地圖、程度/階段、Modal、畫面切換 | `renderAllLessonsForLevel`、`goToStep` |
 | `js/features/profile-leaderboard.js` | 個人頁、排行榜、好友、日曆 | `loadLeaderboardData`、`renderStreakCalendar` |
 | `js/features/settlement.js` | 結算視窗、煙火 | `launchSettlementModal` |
-| `js/features/ladder.js` | 單字列表、路線、熱身、三階排程、提示點、Boss、進度存檔 | `ladderHandleEntry`、`ladderBegin`、`ladderPickNext` |
+| `js/features/ladder.js` | 單字列表、路線、熱身、三階排程、提示點、進度存檔 | `ladderHandleEntry`、`ladderBegin`、`ladderPickNext` |
 | `js/features/answer-layout.js` | 語音/打字版面、字體縮放、結果區 | `fitSlotText`、`applyAnswerModeUI` |
 | `js/features/flashcard.js` | 3D 單字卡 | `openFlashcardStagePicker` |
 | `js/features/grammar.js` | 語法教室與測驗 | `startGrammarChallenge` |
@@ -141,7 +141,7 @@ findGrammarItem(level, unitId, lesson)
 | 麥克風、辨識結果、評分門檻 | `speech-recognition.js` |
 | 題目音檔、TTS 聲音、音效音量 | `audio.js` |
 | 字太長被裁切、結果區顯示、打字模式 | `answer-layout.js` |
-| 三階、熱身、Boss、提示點、單字列表/路線 | `ladder.js`（數字先改 `LADDER_*` 常數） |
+| 三階、熱身、提示點、單字列表/路線 | `ladder.js`（數字先改 `LADDER_*` 常數） |
 | 單一玩法規則 | 對應 `features/*.js` |
 | 全域狀態或 API 網址 | `00-state-config.js` |
 

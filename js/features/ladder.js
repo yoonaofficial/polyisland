@@ -3,7 +3,7 @@
  * 入口：ladderHandleEntry（地圖節點）、ladderChooseRoute（路線選擇）、ladderBegin（題目建立後接手）。
  * 支援題型：shadow / word_shadow / word_choice / blocks；網址加 ?ladder=0 回到舊三模式。
  * 題目狀態存 Firestore users/{uid}/qstate/{lessonKey}，摘要存 users/{uid}.lessonSummary。
- * 修改提示點/階梯/Boss 數字：改下方 LADDER_* 常數；修改出題排程：ladderPickNext / ladderResolveLadderAnswer。
+ * 修改提示點/階梯數字：改下方 LADDER_* 常數；修改出題排程：ladderPickNext / ladderResolveLadderAnswer。
  */
 
         /* ===== LADDER:START ===== 單關三階學習模式（階梯式）
@@ -17,11 +17,10 @@
         const LADDER_MAX_RETRY = 2;            // 同一題最多重出幾次，超過就標記「待複習」
         const LADDER_MAX_PRESENT_FACTOR = 4;   // 階梯回合呈現次數上限 = 題數 × 此值
         const LADDER_PASS_RATIO = 0.6;         // 熟練比例達標線
-        const LADDER_BOSS_COUNT = 3;           // Boss 題數上限
         const LADDER_STAR3_MAX_HINTS = 0;      // 三星允許的提示點使用數
         const LADDER_WARMUP_ENABLED = true;    // 標準路線的熱身
         const LADDER_REVIEW_MAX = 3;           // 跨關複習混入上限（另受新關題數 20% 限制）
-        const LADDER_FLUENT_XP = 150;           // Boss 每題流利加分（XP）
+        const LADDER_FLUENT_XP = 150;           // 第三階段流利答對加分（XP）
         const LADDER_FIRST_MASTERED_XP = 100;   // 每題首次熟練 XP（同一題只給一次）
         const LADDER_CLEAN_XP = 20;             // 無提示答對 XP
         const LADDER_HINT_PASS_XP = 10;         // 用提示答對 XP
@@ -308,6 +307,7 @@
             const hearts = (typeof getHearts === 'function') ? getHearts() : 5;
             const directName = byId('ld-route-direct-name');
             if (directName) directName.innerText = hearts <= 0 ? '愛心不足，向朋友求助' : '直接挑戰';
+            if (typeof ensureFeature === 'function') ensureFeature(featureForMode(e.mode)).catch(() => {});
             openModal('modal-select-route');
         }
 
@@ -434,7 +434,11 @@
             if (isWord) { wordQuestions = []; wordIndex = -1; } else { questions = []; currentIndex = -1; }
             totalChallengeQuestions = 999999;   // 結算前改回實際題數；避免被當成「最後一題」
 
-            const stored = await ladderLoadState(S.lessonKey);
+            const coreIds = new Set(base.map(r => ladderRawId(r)));
+            const [stored, reviewItems] = await Promise.all([
+                ladderLoadState(S.lessonKey),
+                ladderLoadReviewItems(base.length, coreIds)
+            ]);
             if (!S.active) return;   // 載入期間玩家已離開
 
             S.items = base.map((ref, idx) => {
@@ -447,8 +451,6 @@
                          wrong: 0, hints: 0, retries: 0, due: idx, needTeach: false, touched: false };
             });
             S.totalItems = S.items.length;
-            const reviewItems = await ladderLoadReviewItems(S.totalItems, new Set(base.map(r => ladderRawId(r))));
-            if (!S.active) return;
             S.items = S.items.concat(reviewItems);
             S.phase = 'ladder';
 
@@ -480,17 +482,14 @@
                     ladderShowCardPage([item], { mode: 'teach', onDone: () => ladderPresentItem(item, false) });
                     return;
                 }
-                ladderPresentItem(item, false);
-            } else if (S.phase === 'boss') {
-                if (S.bossIndex >= S.bossItems.length) { ladderFinish(); return; }
-                ladderPresentItem(S.bossItems[S.bossIndex], true);
+                ladderPresentItem(item);
             }
         }
 
-        function ladderPresentItem(item, isBoss) {
+        function ladderPresentItem(item) {
             const S = ladderSession;
             if (!S.active) return;
-            S.current = { item: item, stage: isBoss ? 3 : item.lv, boss: !!isBoss, startTs: 0, displayTs: 0, answerStartTs: 0, answerMethod: '', deviceIssue: false,
+            S.current = { item: item, stage: item.lv, startTs: 0, displayTs: 0, answerStartTs: 0, answerMethod: '', deviceIssue: false,
                           passed: false, hintUsed: false, audioPaid: false, peekPaid: false, elapsedMs: null };
             ladderPresentCurrent();
         }
@@ -580,13 +579,16 @@
             ladderStopFluency(false);   // 凍結流利計時條
         }
 
+        function ladderStopFluencyOnSubmit() {
+            const c = ladderSession.current;
+            if (ladderSession.active && c && c.stage === 3) ladderStopFluency(false);   // 第三階段送出後停止倒數（全關卡）
+        }
         function ladderAdvance() {
             const S = ladderSession;
             const c = S.current;
             if (!S.active || !c) return;
             ladderStopFluency(true);
-            if (S.phase === 'ladder') ladderResolveLadderAnswer(c);
-            else if (S.phase === 'boss') ladderResolveBossAnswer(c);
+            ladderResolveLadderAnswer(c);
             ladderPresentNext();
         }
 
@@ -608,8 +610,9 @@
                         addXP(LADDER_FIRST_MASTERED_XP);
                     }
                 } else { it.lv++; it.due = S.presented + LADDER_ADVANCE_GAP - 1; }
-                ladderAwardAnswerXp(c, LADDER_CLEAN_XP,
-                    firstMastered ? 'MASTERED!' : (S.combo >= 5 ? 'EXCELLENT!' : S.combo >= 3 ? 'GREAT!' : 'GOOD!'),
+                const fluent3 = c.stage === 3 && c.elapsedMs !== null && c.elapsedMs <= ladderFluencyLimit(it, c) * 1000;
+                ladderAwardAnswerXp(c, fluent3 ? LADDER_FLUENT_XP : LADDER_CLEAN_XP,
+                    firstMastered ? 'MASTERED!' : (fluent3 ? 'PERFECT!' : (S.combo >= 5 ? 'EXCELLENT!' : S.combo >= 3 ? 'GREAT!' : 'GOOD!')),
                     firstMastered ? LADDER_FIRST_MASTERED_XP : 0);
                 if (firstMastered) ladderSaveState();
             } else if (c.passed) {
@@ -644,56 +647,22 @@
             return typed ? Math.max(base * 3, base + chars * 2) : base;
         }
 
-        function ladderResolveBossAnswer(c) {
-            const S = ladderSession;
-            const it = c.item;
-            it.touched = true;
-            if (c.passed) {
-                S.bossCorrect++;
-                S.combo++; S.bestCombo = Math.max(S.bestCombo, S.combo);
-                const fluent = c.elapsedMs !== null && c.elapsedMs <= ladderFluencyLimit(it, c) * 1000;
-                if (fluent) S.bossFluent++;
-                ladderAwardAnswerXp(c, fluent ? LADDER_FLUENT_XP : LADDER_CLEAN_XP, fluent ? 'PERFECT!' : 'GOOD!');
-            } else {
-                S.combo = 0;
-                it.mastered = false; it.review = true;
-                it.lv = 2;   // Boss 答錯：列入待複習，全模式只退一階（3→2）
-                ladderApplyDirectWrongPenalty();
-            }
-            S.bossIndex++;
-        }
-
         function ladderEndLadderPhase() {
-            const S = ladderSession;
-            S.items.forEach(i => { if (!i.mastered) i.review = true; });
-            const mastered = ladderCoreItems().filter(i => i.mastered).length;
-            if (!S.totalItems || mastered / S.totalItems < LADDER_PASS_RATIO) { ladderFinish(); return; }
-            const pool = ladderCoreItems().filter(i => i.mastered);
-            pool.sort((a, b) => {
-                const fa = Number(getItemField(a.ref, 'boss') ? 1 : 0), fb = Number(getItemField(b.ref, 'boss') ? 1 : 0);
-                if (fa !== fb) return fb - fa;
-                const sa = a.wrong + a.hints, sb = b.wrong + b.hints;
-                if (sa !== sb) return sb - sa;
-                return String((b.ref.text || b.ref.fullText || '')).length - String((a.ref.text || a.ref.fullText || '')).length;
-            });
-            S.bossItems = pool.slice(0, Math.min(LADDER_BOSS_COUNT, pool.length));
-            S.bossIndex = 0;
-            S.phase = 'boss';
-            ladderShowInfo('Boss 回合', `最後 ${S.bossItems.length} 題：要流利答對，而且不能使用提示。`, '開始', () => ladderPresentNext());
+            // 全面取消 Boss 回合：三階完成直接結算
+            ladderSession.items.forEach(i => { if (!i.mastered) i.review = true; });
+            ladderFinish();
         }
 
         /* ---------- 結算 ---------- */
         function ladderComputeStars() {
+            // 無 Boss 星級：熟練>=60% 1星；>=80% 2星；100%熟練且未用提示點 3星
             const S = ladderSession;
             const mastered = ladderCoreItems().filter(i => i.mastered).length;
             const total = S.totalItems;
             if (!total || mastered / total < LADDER_PASS_RATIO) return 0;
-            let stars = 1;
-            if (S.bossItems.length && S.bossCorrect === S.bossItems.length) {
-                stars = 2;
-                if (S.bossFluent === S.bossItems.length && S.hintsUsedTotal <= LADDER_STAR3_MAX_HINTS) stars = 3;
-            }
-            return stars;
+            if (mastered === total && S.hintsUsedTotal <= LADDER_STAR3_MAX_HINTS) return 3;
+            if (mastered / total >= 0.8) return 2;
+            return 1;
         }
         function ladderMasteryPercent() {
             const S = ladderSession;
@@ -712,7 +681,6 @@
                 mastered: ladderCoreItems().filter(i => i.mastered).length, total: S.totalItems,
                 review: ladderCoreItems().filter(i => i.review).length,
                 reviewTotal: reviews.length, reviewMastered: reviews.filter(i => i.mastered).length,
-                bossCount: S.bossItems.length, bossCorrect: S.bossCorrect, bossFluent: S.bossFluent,
                 hints: S.hintsUsedTotal, route: S.route, sessionXp: S.sessionXp, xpPenalty: S.xpPenalty, firstMastered: S.firstMasteredCount, bestCombo: S.bestCombo
             };
         }
@@ -722,7 +690,6 @@
             if (!box) return;
             if (!info) { box.style.display = 'none'; box.innerHTML = ''; return; }
             const lines = [`🧠 熟練 ${info.mastered} / ${info.total} 題（${info.route === 'direct' ? '直接挑戰' : '標準路線'}）`];
-            if (info.bossCount) lines.push(`👑 Boss ${info.bossCorrect} / ${info.bossCount} 答對，流利 ${info.bossFluent} 題`);
             lines.push(`💡 使用提示點 ${info.hints} 個`);
             if (info.bestCombo >= 2) lines.push(`🔥 最高 ${info.bestCombo} 連擊`);
             if (info.firstMastered) lines.push(`⭐ 首次熟練 ${info.firstMastered} 題（+${info.firstMastered * LADDER_FIRST_MASTERED_XP} XP）`);
@@ -744,7 +711,7 @@
             if (typeof awardStarBadge === 'function' && window.currentUserData && ((S.route === 'direct' && S.result.stars === 3) || (S.bossItems.length && S.bossFluent === S.bossItems.length))) {
                 const badgeKey = `${S.lessonKey}_${S.route}`;
                 const awarded = window.currentUserData.badgeAwardedLessons || [];
-                if (!awarded.includes(badgeKey)) { awarded.push(badgeKey); window.currentUserData.badgeAwardedLessons = awarded; await awardStarBadge(S.route === 'direct' && S.result.stars === 3 ? '直接挑戰 3 星' : 'Boss 全流利'); if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ badgeAwardedLessons: awarded }, { merge: true }); } catch (e) {} } }
+                if (!awarded.includes(badgeKey)) { awarded.push(badgeKey); window.currentUserData.badgeAwardedLessons = awarded; await awardStarBadge('直接挑戰 3 星'); if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ badgeAwardedLessons: awarded }, { merge: true }); } catch (e) {} } }
             }
             await ladderSaveState();
             totalChallengeQuestions = S.totalItems;
@@ -886,12 +853,10 @@
             const hintsOn = (mode !== 'word_choice');
             const label = byId(LADDER_PROGRESS_ID[mode]);
             if (label) {
-                label.innerText = (S.phase === 'boss')
-                    ? `Boss ${Math.min(S.bossIndex + 1, S.bossItems.length)} / ${S.bossItems.length}`
-                    : `熟練 ${mastered}/${S.totalItems}` + (hintsOn ? `　💡${S.hintPoints}` : '');
+                label.innerText = `熟練 ${mastered}/${S.totalItems}` + (hintsOn ? `　💡${S.hintPoints}` : '');
             }
             const titleEl = byId(LADDER_TITLE_ID[mode]);
-            if (titleEl) titleEl.innerText = `${LADDER_TITLE_NAME[mode]}${S.phase === 'boss' ? '・Boss' : ''}${c && c.item && c.item.isReview ? '・複習' : ''}`;
+            if (titleEl) titleEl.innerText = `${LADDER_TITLE_NAME[mode]}${c && c.item && c.item.isReview ? '・複習' : ''}`;
 
             const page = byId(LADDER_PAGE_ID[mode]);
             const card = page ? page.querySelector('.sl-card') : null;
@@ -904,7 +869,6 @@
                 card.appendChild(dots);
             }
             const stage = c ? c.stage : 1;
-            dots.classList.toggle('boss', S.phase === 'boss');
             dots.querySelectorAll('i').forEach((d, idx) => d.classList.toggle('on', (idx + 1) <= stage));
 
             const sup = ladderSupportNow();

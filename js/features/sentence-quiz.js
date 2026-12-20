@@ -177,7 +177,7 @@ function displayQuestion() {
                 byId('lbl-recognized-text').innerText = "-";
                 byId('lbl-score').innerText = "判定結果：--";
                 byId('lbl-score').style.color = "#58cc02";
-                setTimeout(() => playAudio('auto'), 250);
+                playAudio('auto');
 
             } else {
                 const progElem = byId('lbl-blocks-progress');
@@ -281,9 +281,12 @@ function displayQuestion() {
                     if (!ghost) return;
                     ghost.remove();
                     const el = document.elementFromPoint(ev.clientX, ev.clientY);
+                    const za = byId('zone-answer'), zo = byId('zone-options');
+                    const boundaryY = (za && zo) ? (za.getBoundingClientRect().bottom + zo.getBoundingClientRect().top) / 2 : null;
+                    const toAnswer = boundaryY !== null ? ev.clientY <= boundaryY : (el && el.closest('#zone-answer'));
                     const q = questions[currentIndex];
                     const syncTyped = () => { const t = byId('input-block-typed'); if (t && q) t.value = selectedBlockIndices.map(i => q.options[i]).join(''); };
-                    if (el && el.closest('#zone-answer')) {
+                    if (toAnswer) {
                         const targetChip = el.closest('#zone-answer .block-chip');
                         const targetIdx = targetChip && targetChip.dataset.orderIndex !== undefined ? parseInt(targetChip.dataset.orderIndex, 10) : null;
                         if (!fromAnswer) {
@@ -294,7 +297,7 @@ function displayQuestion() {
                             selectedBlockIndices.splice(targetIdx, 0, moved);
                         }
                         renderBlocks(); syncTyped();
-                    } else if (el && el.closest('#zone-options') && fromAnswer) {
+                    } else if (!toAnswer && fromAnswer) {
                         selectedBlockIndices.splice(orderIdx, 1);   // 回選擇區原來的位置
                         renderBlocks(); syncTyped();
                     }

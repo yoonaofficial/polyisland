@@ -2089,3 +2089,7 @@
 #step-grammar #btn-grammar-mode-toggle{order:0;flex:none}
 #step-grammar #btn-check-grammar,#step-grammar #btn-grammar-action{order:1;flex:1;height:54px;margin:0!important}
 .shadow-layout.active .result-box,.trace-layout.active .trace-result-box,#step-grammar.active #box-grammar-result{top:auto!important}
+
+/* 2026-12-20c：答題前回饋框不出現、不預留空白；答題後顯示在下一題上方 */
+.result-box.is-empty{display:none!important}
+#box-grammar-result[style*="display: none"]{display:none!important}

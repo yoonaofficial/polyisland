@@ -1,6 +1,6 @@
 # 優娜多語大冒險 — Ladder 效能優化版
 
-這是把新版單檔 `index__5.html`（含單字列表、路線選擇、熱身、三階 Ladder、Boss、結算與地圖進度環）套用效能優化後，再依功能拆檔的版本，目標是：
+這是把新版單檔 `index__5.html`（含單字列表、路線選擇、熱身、三階 Ladder、結算與地圖進度環）套用效能優化後，再依功能拆檔的版本，目標是：
 
 1. 首屏只載入地圖、帳號、進度需要的程式。
 2. 語音與各學習模式在使用者要進入時才延遲載入。
@@ -46,7 +46,7 @@ tools/check-project.mjs            語法、引用、onclick 入口檢查
 - 改語音辨識/評分：`js/services/speech-recognition.js`
 - 改作答版面、字體縮放、打字/語音切換：`js/features/answer-layout.js`
 - 改單一玩法：到 `js/features/` 找同名檔案，例如 `grammar.js`、`word.js`、`trace.js`
-- 改三階 Ladder、熱身、Boss、提示點、單字列表/路線選擇：`js/features/ladder.js`
+- 改三階 Ladder、熱身、提示點、單字列表/路線選擇：`js/features/ladder.js`
 
 ## 檢查專案
 
