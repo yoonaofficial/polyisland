@@ -2021,3 +2021,17 @@
 .ld-reward-pop.tier-2 .ld-reward-xp,.ld-reward-pop.tier-3 .ld-reward-xp{font-size:clamp(30px,9vw,48px)}
 .ld-reward-pop.tier-miss{animation:ldShake .4s ease both}
 @keyframes ldShake{0%,100%{margin-left:0}25%{margin-left:-10px}75%{margin-left:10px}}
+
+/* UI修正：答題結果保留原位、回饋預留位置不覆蓋 */
+.shadow-layout .ans-row > .result-box,.blk-layout .blk-stage > .result-box,.wc-layout.wc-typed .wc-area .result-box{position:static!important;height:auto!important;min-height:76px;margin-top:10px}
+.result-box.is-empty{visibility:hidden;min-height:76px}
+#box-grammar-result{min-height:118px}
+.grammar-chip.used,.grammar-chip.moved,.chip.used{opacity:.45}
+#step-word-list{display:flex;flex-direction:column;max-height:calc(100dvh - 150px)}
+#step-word-list .ld-word-list{overflow-y:auto;flex:1;min-height:0;padding-bottom:8px}
+#step-word-list .ld-list-bar{flex:none;background:#fff;padding-top:8px}
+.ld-play-btn{width:36px!important;height:36px!important;font-size:.85rem!important;background:var(--duo-blue)!important;color:#fff!important}
+.ld-fav-btn{color:var(--duo-blue)!important}
+.ld-start-btn{background:var(--duo-green,#58cc02)!important;color:#fff!important}
+.ld-cards-btn{color:var(--duo-blue)!important;border-color:#dbeafe!important}
+.ld-reward-pop{transition:opacity .08s ease,transform .08s ease}

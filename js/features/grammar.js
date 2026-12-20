@@ -476,7 +476,7 @@
             const resultBox = byId('box-grammar-result');
             const resultText = byId('lbl-grammar-result-text');
             const actionBtn = byId('btn-grammar-action');
-            resultBox.style.display = 'block';
+            resultBox.style.display = 'block'; resultBox.style.visibility = 'visible';
 
             if (isAllCorrect) {
                 playSfx('correct');

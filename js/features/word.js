@@ -172,7 +172,7 @@
                     if (choicesContainer) choicesContainer.style.display = 'flex';
                     if (typeArea) typeArea.style.display = 'none';
                     if (typeSubmitBtn) typeSubmitBtn.style.display = 'none';
-                    byId('lbl-word-choice-instruction').innerText = "選出正確的選項";
+                    byId('lbl-word-choice-instruction').innerText = "";
                     byId('lbl-word-choice-score').innerText = "判定結果：--";
                 }
 

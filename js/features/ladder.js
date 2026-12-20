@@ -299,7 +299,7 @@
         function ladderShowRouteModal() {
             const e = ladderPendingEntry;
             if (!e) return;
-            byId('ld-route-title').innerText = e.label || '關卡挑戰';
+            byId('ld-route-title').innerText = String(e.label || '關卡挑戰').replace(/^\s*\d+\s*/, '');
             const sm = ((window.currentUserData && window.currentUserData.lessonSummary) || {})[ladderLessonKey(e.lesson, e.mode, e.unitId)];
             byId('ld-route-sub').innerText = (sm && sm.n) ? `目前熟練 ${sm.m || 0} / ${sm.n} 題` : '第一次挑戰這一關';
             const hearts = (typeof getHearts === 'function') ? getHearts() : 5;
@@ -349,7 +349,7 @@
         function ladderOpenWordList() {
             const e = ladderPendingEntry;
             ladderListRows = ladderRawRows('word_shadow', e.lesson);
-            byId('ld-list-title').innerText = e.label || '單字列表';
+            byId('ld-list-title').innerText = String(e.label || '單字列表').replace(/^\s*\d+\s*/, '');
             const sm = ((window.currentUserData && window.currentUserData.lessonSummary) || {})[ladderLessonKey(e.lesson, 'word_shadow', e.unitId)];
             byId('ld-list-sub').innerText = `共 ${ladderListRows.length} 個單字` + ((sm && sm.n) ? `｜已熟練 ${sm.m || 0}/${sm.n}` : '');
             byId('ld-word-list').innerHTML = ladderListRows.map((r, i) => {
@@ -544,22 +544,27 @@
             if (c.stage === 3) ladderStartFluency();
         }
 
-        function ladderRewardSound(tier) {
+        function ladderRewardSound(tier, combo) {
             try {
                 const AC = window.AudioContext || window.webkitAudioContext;
                 if (!AC) return;
                 const ctx = ladderRewardSound._ctx || (ladderRewardSound._ctx = new AC());
                 if (ctx.state === 'suspended') ctx.resume();
-                const notes = tier < 0 ? [220, 165] : tier === 0 ? [660] : tier === 1 ? [660, 880] : tier === 2 ? [660, 880, 1100] : [660, 880, 1100, 1320, 1760];
+                const lift = Math.pow(2, Math.min(combo || 0, 12) / 24);
+                const notes = (tier < 0 ? [220, 165] : tier === 0 ? [660] : tier === 1 ? [660, 880] : tier === 2 ? [660, 880, 1100] : [660, 880, 1100, 1320, 1760]).map(f => f * lift);
                 notes.forEach((freq, i) => {
                     const o = ctx.createOscillator(), g = ctx.createGain();
-                    o.type = tier < 0 ? 'sawtooth' : 'triangle';
+                    o.type = tier < 0 ? 'sine' : 'triangle';
                     o.frequency.value = freq;
                     const start = ctx.currentTime + i * 0.09;
                     g.gain.setValueAtTime(0.0001, start);
                     g.gain.exponentialRampToValueAtTime(0.18, start + 0.02);
                     g.gain.exponentialRampToValueAtTime(0.0001, start + 0.28);
-                    o.connect(g); g.connect(ctx.destination);
+                    const flt = ctx.createBiquadFilter(); flt.type = 'lowpass'; flt.frequency.value = 3200;
+                    o.connect(g); g.connect(flt); flt.connect(ctx.destination);
+                    const dly = ctx.createDelay(); dly.delayTime.value = 0.11;
+                    const fb = ctx.createGain(); fb.gain.value = 0.18;
+                    flt.connect(dly); dly.connect(fb); fb.connect(dly); dly.connect(ctx.destination);
                     o.start(start); o.stop(start + 0.3);
                 });
             } catch (e) {}
@@ -573,7 +578,7 @@
             el.innerHTML = sparks + `<div class="ld-reward-title">${ladderEsc(title)}</div><div class="ld-reward-xp">${xp >= 0 ? '+' : ''}${xp} XP</div>` +
                 (combo >= 2 ? `<div class="ld-reward-combo">${combo} COMBO</div>` : '');
             el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
-            ladderRewardSound(tier);
+            ladderRewardSound(tier, combo);
             clearTimeout(el._hideTimer);
             el._hideTimer = setTimeout(() => el.classList.remove('show'), tier >= 2 ? 1900 : 1400);
         }
@@ -776,7 +781,6 @@
             if (info.bossCount) lines.push(`👑 Boss ${info.bossCorrect} / ${info.bossCount} 答對，流利 ${info.bossFluent} 題`);
             lines.push(`💡 使用提示點 ${info.hints} 個`);
             if (info.bestCombo >= 2) lines.push(`🔥 最高 ${info.bestCombo} 連擊`);
-            if (info.xpPenalty) lines.push(`💥 直接挑戰答錯扣 ${info.xpPenalty} XP`);
             if (info.firstMastered) lines.push(`⭐ 首次熟練 ${info.firstMastered} 題（+${info.firstMastered * LADDER_FIRST_MASTERED_XP} XP）`);
             if (info.reviewTotal) lines.push(`🔁 複習題完成 ${info.reviewMastered} / ${info.reviewTotal} 題`);
             if (info.review) lines.push(`📌 待複習 ${info.review} 題（下次同題型新關會再出現）`);
@@ -930,7 +934,7 @@
                     : `熟練 ${mastered}/${S.totalItems}` + (hintsOn ? `　💡${S.hintPoints}` : '');
             }
             const titleEl = byId(LADDER_TITLE_ID[mode]);
-            if (titleEl) titleEl.innerText = `${LADDER_TITLE_NAME[mode]}・${S.phase === 'boss' ? 'Boss' : '第 ' + (c ? c.stage : 1) + ' 階'}${c && c.item && c.item.isReview ? '・複習' : ''}`;
+            if (titleEl) titleEl.innerText = `${LADDER_TITLE_NAME[mode]}${S.phase === 'boss' ? '・Boss' : ''}${c && c.item && c.item.isReview ? '・複習' : ''}`;
 
             const page = byId(LADDER_PAGE_ID[mode]);
             const card = page ? page.querySelector('.sl-card') : null;

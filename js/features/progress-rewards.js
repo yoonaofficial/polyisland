@@ -511,6 +511,7 @@
             return getHearts();
         }
         async function buyHeartWithCoins() {
+            if (!confirm('用 1,200 金幣補 1 顆愛心？')) return;
             if (getHearts() >= HEART_MAX) { showCoinToast('愛心已滿'); return; }
             if (getUserCoins() < HEART_PRICE) { showCoinToast('金幣不足，向朋友求助更快'); return; }
             await addCoins(-HEART_PRICE);
@@ -518,6 +519,7 @@
             openHeartHelpModal();
         }
         async function buyHeartsFullWithCoins() {
+            if (!confirm('用 4,500 金幣補滿愛心？')) return;
             if (getHearts() >= HEART_MAX) { showCoinToast('愛心已滿'); return; }
             if (getUserCoins() < HEART_FULL_PRICE) { showCoinToast('金幣不足，向朋友求助更快'); return; }
             await addCoins(-HEART_FULL_PRICE);
@@ -533,18 +535,23 @@
             if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ shields: getShields(), starBadges: getStarBadges() }, { merge: true }); } catch (e) { console.warn('護盾/星徽同步失敗', e); } }
         }
         async function buyShieldWithCoins() {
+            if (!confirm('用 300 金幣買 1 個容錯護盾？')) return;
             if (getUserCoins() < 300) { showCoinToast('金幣不足，護盾需要 300 金幣'); return; }
             await addCoins(-300);
             window.currentUserData.shields = getShields() + 1;
             await persistEconomyExtras();
             showCoinToast('🛡️ 已購買容錯護盾');
         }
-        async function exchangeStarBadges() {
+        function toggleStarBadgeExchange() {
+            const box = byId('star-badge-exchange');
+            if (box) box.style.display = box.style.display === 'none' ? 'flex' : 'none';
+        }
+        async function exchangeStarBadges(kind) {
             const badges = getStarBadges();
-            if (badges >= 3 && confirm('用 3 枚星徽換 1 顆愛心？')) {
+            if (kind === 'heart' && badges >= 3 && confirm('用 3 枚星徽換 1 顆愛心？')) {
                 window.currentUserData.starBadges = badges - 3;
                 await setHearts(Math.min(HEART_MAX, getHearts() + 1));
-            } else if (badges >= 1 && confirm('用 1 枚星徽換 1 個容錯護盾？')) {
+            } else if (kind === 'shield' && badges >= 1 && confirm('用 1 枚星徽換 1 個容錯護盾？')) {
                 window.currentUserData.starBadges = badges - 1;
                 window.currentUserData.shields = getShields() + 1;
             } else { showCoinToast('星徽不足：直接挑戰 3 星或 Boss 全流利可獲得'); return; }
@@ -563,7 +570,7 @@
             const list = byId('heart-friend-list');
             const friends = (window.currentUserData && window.currentUserData.friends) || [];
             if (!friends.length) {
-                list.innerHTML = '<div style="text-align:center;color:#94a3b8;font-weight:800;padding:10px;">還沒有好友，先到排行榜加好友，就能互相送愛心</div>';
+                list.innerHTML = '<div style="text-align:center;color:#94a3b8;font-weight:800;padding:10px;line-height:1.7;">還沒有好友<br>加好友就能互送愛心</div>';
             } else {
                 list.innerHTML = friends.map(email => `<button class="btn-3d btn-3d-primary" style="padding:11px;" onclick="requestHeartFromFriend('${String(email).replace(/'/g, "\\'")}')"><i class="fa-solid fa-heart"></i> 向 ${email} 求助</button>`).join('');
             }

@@ -332,11 +332,10 @@
                     <span class="ld-route-ico" style="background: var(--duo-orange);"><i class="fa-solid fa-bolt"></i></span>
                     <span>
                         <div class="ld-route-name" id="ld-route-direct-name">直接挑戰</div>
-                        <div class="ld-route-desc">跳過熱身直接考，會的直接跳級<br>適合複習｜約 3 分鐘｜完成多得 5 金幣</div>
+                        <div class="ld-route-desc">跳過熱身直接考，會的直接跳級<br>適合複習｜約 3 分鐘</div>
                     </span>
                 </button>
             </div>
-            <p style="margin: 12px 0 0 0; font-size: 0.8rem; font-weight: 800; color: #94a3b8;"><i class="fa-solid fa-circle-dollar-to-slot" style="color: var(--duo-gold);"></i> 入場費 10 金幣</p>
         </div>
     </div>
 
@@ -369,12 +368,16 @@
             <div class="close-icon-circle" onclick="closeModal('modal-heart-help')"><i class="fa-solid fa-xmark"></i></div>
             <div style="font-size: 2.2rem; color: #ef4444; margin-bottom: 6px;"><i class="fa-solid fa-heart"></i></div>
             <h3 style="margin: 0 0 6px 0; font-size: 1.25rem; color: #1e293b;">愛心 <span id="heart-help-count">5</span> / 5</h3>
-            <p id="heart-help-desc" style="font-size: 0.88rem; color: #64748b; margin-bottom: 14px; line-height: 1.6;">直接挑戰 0 星才扣愛心；標準學習永遠免費。每 1 小時恢復 1 顆。</p>
+            
             <div id="heart-friend-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;"></div>
             <button class="btn-3d btn-3d-secondary" onclick="buyHeartWithCoins()" style="width: 100%; padding: 12px;">用 1,200 金幣補 1 顆</button>
             <button class="btn-3d btn-3d-secondary" onclick="buyHeartsFullWithCoins()" style="width: 100%; padding: 12px; margin-top: 8px;">用 4,500 金幣補滿</button>
             <button class="btn-3d btn-3d-secondary" onclick="buyShieldWithCoins()" style="width: 100%; padding: 12px; margin-top: 8px;">🛡️ 用 300 金幣買容錯護盾（持有 <span id="shield-count">0</span>）</button>
-            <button class="btn-3d btn-3d-secondary" onclick="exchangeStarBadges()" style="width: 100%; padding: 12px; margin-top: 8px;">⭐ 星徽兌換（持有 <span id="star-badge-count">0</span>，1 枚換護盾／3 枚換愛心）</button>
+            <button class="btn-3d btn-3d-secondary" onclick="toggleStarBadgeExchange()" style="width: 100%; padding: 12px; margin-top: 8px;">⭐ 星徽兌換，持有 <span id="star-badge-count">0</span></button>
+            <div id="star-badge-exchange" style="display:none;flex-direction:column;gap:8px;margin-top:8px;">
+                <button class="btn-3d btn-3d-secondary" onclick="exchangeStarBadges('shield')" style="width:100%;padding:12px;">換護盾（1 枚）</button>
+                <button class="btn-3d btn-3d-secondary" onclick="exchangeStarBadges('heart')" style="width:100%;padding:12px;">換愛心（3 枚）</button>
+            </div>
         </div>
     </div>
 
@@ -751,7 +754,7 @@
                             </button>
                         </div>
 
-                        <div class="result-box" id="box-grammar-result" style="display: none; margin-top: 15px;">
+                        <div class="result-box" id="box-grammar-result" style="visibility: hidden; min-height: 118px; margin-top: 15px;">
                             <div id="lbl-grammar-result-text" style="font-size: 1.05rem; font-weight: bold;"></div>
                             <button class="btn-confirm" id="btn-grammar-action"></button>
                         </div>

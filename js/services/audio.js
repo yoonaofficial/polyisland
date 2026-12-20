@@ -83,7 +83,7 @@
                     if (!seq) return false;
                     seq.forEach((freq, i) => {
                         const o = ctx.createOscillator(), g = ctx.createGain();
-                        o.type = name === 'warning' || name === 'fail' ? 'sawtooth' : 'triangle';
+                        o.type = name === 'warning' || name === 'fail' ? 'sine' : 'triangle';
                         o.frequency.value = freq;
                         const start = ctx.currentTime + i * (name === 'win' ? 0.13 : 0.1);
                         g.gain.setValueAtTime(0.0001, start);
