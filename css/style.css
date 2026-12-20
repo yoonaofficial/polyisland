@@ -2074,3 +2074,18 @@
 #step-grammar.active #box-grammar-result{height:auto;min-height:76px}
 #step-grammar.active #box-grammar-result .btn-confirm{position:fixed;left:50%;transform:translateX(-50%);width:min(468px,calc(100vw - 24px));bottom:calc(12px + env(safe-area-inset-bottom));height:54px;z-index:91;margin:0!important}
 .shadow-layout.active,.trace-layout.active,#step-grammar.active{padding-bottom:170px}
+
+/* ===== 2026-12-20 回饋框統一（同單字選擇）＋字塊虛線留位＋小試身手按鍵列 ===== */
+.result-box{background:#f8fafc!important;border:2px solid #e5e7eb;border-radius:16px;min-height:76px}
+.shadow-layout .result-box>div:first-child:not(.score-badge){display:none!important} /* 回饋框只留太棒了/再接再厲，不顯示辨識結果與答案 */
+#lbl-grammar-result-text{font-size:1.05rem;font-weight:bold;line-height:1.45}
+#step-grammar.active #box-grammar-result{height:auto;min-height:76px}
+.blk-layout #zone-answer{height:110px;min-height:110px;align-content:center} /* 答題框保留兩行字高度 */
+.blk-layout .blk-stage{height:214px}
+.blk-layout .blk-stage.compact{height:76px}
+.block-chip-placeholder{border:2px dashed #cbd5e1!important;border-bottom:2px dashed #cbd5e1!important;background:transparent!important;color:transparent!important;pointer-events:none;user-select:none}
+.block-drag-ghost{position:fixed;z-index:9999;pointer-events:none;opacity:.92;box-shadow:0 10px 24px rgba(15,23,42,.25);transform:translate(-50%,-50%) scale(1.05)}
+#step-grammar .block-action-parallel-row{display:flex;gap:8px;align-items:stretch;height:54px}
+#step-grammar #btn-grammar-mode-toggle{order:0;flex:none}
+#step-grammar #btn-check-grammar,#step-grammar #btn-grammar-action{order:1;flex:1;height:54px;margin:0!important}
+.shadow-layout.active .result-box,.trace-layout.active .trace-result-box,#step-grammar.active #box-grammar-result{top:auto!important}

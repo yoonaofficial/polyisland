@@ -746,17 +746,17 @@
 
                         <!-- 檢查答案與切換鍵盤按鈕平行排版行 -->
                         <div class="block-action-parallel-row" style="margin-top: 12px;">
-                            <button class="btn-confirm btn-grammar-action-narrow" id="btn-check-grammar" onclick="checkGrammarQuiz()" style="flex: 1; margin-top: 0;">
-                                <i class="fa-solid fa-check"></i> 送出答案
-                            </button>
                             <button class="btn-block-mode-icon-btn" id="btn-grammar-mode-toggle" onclick="toggleGrammarInputMode()" title="切換作答方式 (字塊 / 鍵盤)">
                                 <i class="fa-solid fa-keyboard" id="icon-grammar-mode"></i>
                             </button>
+                            <button class="btn-confirm btn-grammar-action-narrow" id="btn-check-grammar" onclick="checkGrammarQuiz()" style="flex: 1; margin-top: 0;">
+                                <i class="fa-solid fa-check"></i> 送出答案
+                            </button>
+                            <button class="btn-confirm" id="btn-grammar-action" style="display: none;"></button>
                         </div>
 
-                        <div class="result-box" id="box-grammar-result" style="visibility: hidden; min-height: 118px; margin-top: 15px;">
-                            <div id="lbl-grammar-result-text" style="font-size: 1.05rem; font-weight: bold;"></div>
-                            <button class="btn-confirm" id="btn-grammar-action"></button>
+                        <div class="result-box" id="box-grammar-result" style="visibility: hidden; margin-top: 15px;">
+                            <div id="lbl-grammar-result-text"></div>
                         </div>
                     </div>
                 </div>

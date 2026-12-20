@@ -293,7 +293,9 @@
             const btnCheck = byId('btn-check-grammar');
             if (btnCheck) { btnCheck.style.display = 'block'; btnCheck.disabled = false; btnCheck.style.opacity = '1'; btnCheck.style.cursor = 'pointer'; btnCheck.innerHTML = '<i class="fa-solid fa-check"></i> 送出答案'; }
             const toggleModeBtn = byId('btn-grammar-mode-toggle');
-            if (toggleModeBtn) toggleModeBtn.style.display = 'inline-flex';
+            if (toggleModeBtn) { toggleModeBtn.style.display = 'inline-flex'; toggleModeBtn.style.opacity = '1'; toggleModeBtn.style.pointerEvents = 'auto'; }
+            const grammarActionBtn = byId('btn-grammar-action');
+            if (grammarActionBtn) grammarActionBtn.style.display = 'none';
 
             const quizList = currentGrammarItem.expandedQuizzes || [];
             if (!quizList.length) { finishGrammarTask(); return; }
@@ -404,7 +406,7 @@
             }
 
             const toggleModeBtn = byId('btn-grammar-mode-toggle');
-            if (toggleModeBtn) toggleModeBtn.style.display = 'none';
+            if (toggleModeBtn) { toggleModeBtn.style.display = 'inline-flex'; toggleModeBtn.style.opacity = '.45'; toggleModeBtn.style.pointerEvents = 'none'; }
 
             const instrElem = byId('lbl-grammar-instruction');
             if (instrElem) instrElem.style.display = 'none';
@@ -479,7 +481,8 @@
             const resultBox = byId('box-grammar-result');
             const resultText = byId('lbl-grammar-result-text');
             const actionBtn = byId('btn-grammar-action');
-            resultBox.style.display = 'block'; resultBox.style.visibility = 'visible';
+            resultBox.style.display = 'flex'; resultBox.style.visibility = 'visible';
+            actionBtn.style.display = 'block';
 
             if (isAllCorrect) {
                 playSfx('correct');

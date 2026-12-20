@@ -256,6 +256,56 @@ function displayQuestion() {
             }
         }
 
+        // 字塊拖移：跟著手指/滑鼠動，放手依位置決定進答題框或回選擇區原位
+        function attachBlockPointerDrag(btn, optIdx, fromAnswer, orderIdx) {
+            btn.addEventListener('pointerdown', (e) => {
+                if (isCurrentQuestionAnswered) return;
+                const startX = e.clientX, startY = e.clientY;
+                let ghost = null;
+                const move = (ev) => {
+                    if (!ghost && Math.hypot(ev.clientX - startX, ev.clientY - startY) < 6) return;
+                    if (!ghost) {
+                        ghost = btn.cloneNode(true);
+                        ghost.className = 'block-chip block-drag-ghost';
+                        document.body.appendChild(ghost);
+                        btn.dataset.wasDragged = 'true';
+                    }
+                    ghost.style.left = ev.clientX + 'px';
+                    ghost.style.top = ev.clientY + 'px';
+                    ev.preventDefault();
+                };
+                const up = (ev) => {
+                    document.removeEventListener('pointermove', move);
+                    document.removeEventListener('pointerup', up);
+                    document.removeEventListener('pointercancel', up);
+                    if (!ghost) return;
+                    ghost.remove();
+                    const el = document.elementFromPoint(ev.clientX, ev.clientY);
+                    const q = questions[currentIndex];
+                    const syncTyped = () => { const t = byId('input-block-typed'); if (t && q) t.value = selectedBlockIndices.map(i => q.options[i]).join(''); };
+                    if (el && el.closest('#zone-answer')) {
+                        const targetChip = el.closest('#zone-answer .block-chip');
+                        const targetIdx = targetChip && targetChip.dataset.orderIndex !== undefined ? parseInt(targetChip.dataset.orderIndex, 10) : null;
+                        if (!fromAnswer) {
+                            if (targetIdx !== null) selectedBlockIndices.splice(targetIdx, 0, optIdx);
+                            else selectedBlockIndices.push(optIdx);
+                        } else if (targetIdx !== null && targetIdx !== orderIdx) {
+                            const moved = selectedBlockIndices.splice(orderIdx, 1)[0];
+                            selectedBlockIndices.splice(targetIdx, 0, moved);
+                        }
+                        renderBlocks(); syncTyped();
+                    } else if (el && el.closest('#zone-options') && fromAnswer) {
+                        selectedBlockIndices.splice(orderIdx, 1);   // 回選擇區原來的位置
+                        renderBlocks(); syncTyped();
+                    }
+                    setTimeout(() => { btn.dataset.wasDragged = 'false'; }, 100);
+                };
+                document.addEventListener('pointermove', move, { passive: false });
+                document.addEventListener('pointerup', up);
+                document.addEventListener('pointercancel', up);
+            });
+        }
+
         function renderBlocks() {
             const q = questions[currentIndex];
             const zoneOptions = byId('zone-options');
@@ -274,11 +324,19 @@ function displayQuestion() {
             const optionsFragment = document.createDocumentFragment();
             const answerFragment = document.createDocumentFragment();
             q.options.forEach((optText, optIdx) => {
-                if (selectedBlockIndices.includes(optIdx)) return;   // 已選字塊移到答題框，不留在原位變暗
+                if (selectedBlockIndices.includes(optIdx)) {   // 字塊移到答題區，原位置留空白虛線框
+                    const ph = document.createElement('div');
+                    ph.className = 'block-chip block-chip-placeholder';
+                    ph.innerText = optText;
+                    ph.setAttribute('aria-hidden', 'true');
+                    optionsFragment.appendChild(ph);
+                    return;
+                }
                 const btn = document.createElement('div');
                 btn.className = 'block-chip draggable-chip' + (isCurrentQuestionAnswered ? ' locked-chip' : '');
                 btn.innerText = optText;
-                btn.setAttribute('draggable', isCurrentQuestionAnswered ? 'false' : 'true');
+                btn.setAttribute('draggable', 'false');
+                attachBlockPointerDrag(btn, optIdx, false, null);
                 const syncTyped = () => { const t = byId('input-block-typed'); if (t) t.value = selectedBlockIndices.map(i => q.options[i]).join(''); };
                 btn.onclick = () => {
                     if (isCurrentQuestionAnswered || btn.dataset.wasDragged === 'true') { btn.dataset.wasDragged = 'false'; return; }
@@ -287,14 +345,6 @@ function displayQuestion() {
                 };
                 btn.ondragstart = (e) => { if (isCurrentQuestionAnswered) return; draggedBlockOrderIndex = null; btn.dataset.poolIndex = optIdx; e.dataTransfer.setData('text/plain', 'pool:' + optIdx); e.dataTransfer.effectAllowed = 'move'; btn.dataset.wasDragged = 'true'; };
                 btn.ondragend = () => setTimeout(() => { btn.dataset.wasDragged = 'false'; }, 100);
-                btn.ontouchstart = () => { if (!isCurrentQuestionAnswered) btn.dataset.touchMoved = 'false'; };
-                btn.ontouchmove = () => { btn.dataset.touchMoved = 'true'; };
-                btn.ontouchend = (e) => {
-                    if (isCurrentQuestionAnswered || btn.dataset.touchMoved !== 'true') return;
-                    const t = e.changedTouches[0];
-                    const el = document.elementFromPoint(t.clientX, t.clientY);
-                    if (el && el.closest('#zone-answer')) { selectedBlockIndices.push(optIdx); renderBlocks(); syncTyped(); }
-                };
                 optionsFragment.appendChild(btn);
             });
             // 答題框/字塊池拖放目標（自由拖移：池→答題框、答題框→池）
@@ -323,8 +373,9 @@ function displayQuestion() {
                 const btn = document.createElement('div');
                 btn.className = 'block-chip draggable-chip' + (isCurrentQuestionAnswered ? ' locked-chip' : '');
                 btn.innerText = q.options[optIdx];
-                btn.setAttribute('draggable', isCurrentQuestionAnswered ? 'false' : 'true');
+                btn.setAttribute('draggable', 'false');
                 btn.dataset.orderIndex = orderIdx;
+                attachBlockPointerDrag(btn, optIdx, true, orderIdx);
 
                 btn.onclick = (e) => {
                     if (isCurrentQuestionAnswered || btn.dataset.wasDragged === 'true') {
@@ -379,56 +430,6 @@ function displayQuestion() {
                     if (btn.__dragOverTarget) setClass(btn.__dragOverTarget, 'drag-over', false);
                     btn.__dragOverTarget = null;
                     setTimeout(() => { btn.dataset.wasDragged = 'false'; }, 100);
-                };
-
-                btn.ontouchstart = (e) => {
-                    if (isCurrentQuestionAnswered) return;
-                    draggedBlockOrderIndex = orderIdx;
-                    btn.dataset.touchMoved = 'false';
-                };
-
-                btn.ontouchmove = (e) => {
-                    if (isCurrentQuestionAnswered || draggedBlockOrderIndex === null) return;
-                    btn.dataset.touchMoved = 'true';
-                    const touch = e.touches[0];
-                    const clientX = touch.clientX;
-                    const clientY = touch.clientY;
-                    scheduleFrame(btn, () => {
-                        const targetElem = document.elementFromPoint(clientX, clientY);
-                        const dropTarget = targetElem ? targetElem.closest('#zone-answer .block-chip') : null;
-                        if (btn.__dragOverTarget === dropTarget) return;
-                        if (btn.__dragOverTarget) setClass(btn.__dragOverTarget, 'drag-over', false);
-                        btn.__dragOverTarget = dropTarget;
-                        if (dropTarget) setClass(dropTarget, 'drag-over', true);
-                    });
-                };
-
-                btn.ontouchend = (e) => {
-                    if (isCurrentQuestionAnswered || draggedBlockOrderIndex === null) return;
-                    if (btn.__dragOverTarget) setClass(btn.__dragOverTarget, 'drag-over', false);
-                    btn.__dragOverTarget = null;
-
-                    if (btn.dataset.touchMoved === 'true') {
-                        const touch = e.changedTouches[0];
-                        const targetElem = document.elementFromPoint(touch.clientX, touch.clientY);
-                        if (targetElem) {
-                            const dropTarget = targetElem.closest('#zone-answer .block-chip');
-                            if (dropTarget && dropTarget.dataset.orderIndex !== undefined) {
-                                const targetIdx = parseInt(dropTarget.dataset.orderIndex, 10);
-                                if (targetIdx !== draggedBlockOrderIndex) {
-                                    const movedItem = selectedBlockIndices.splice(draggedBlockOrderIndex, 1)[0];
-                                    selectedBlockIndices.splice(targetIdx, 0, movedItem);
-                                    renderBlocks();
-
-                                    const typedInput = byId('input-block-typed');
-                                    if (typedInput) {
-                                        typedInput.value = selectedBlockIndices.map(i => q.options[i]).join('');
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    draggedBlockOrderIndex = null;
                 };
 
                 answerFragment.appendChild(btn);
