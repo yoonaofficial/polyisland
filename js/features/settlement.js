@@ -76,7 +76,7 @@
         function launchSettlementModal(data) {
             const { finalScore, starInfo, elapsedSeconds, bestTime, accuracy, gainedXp, gainedCoins, entryCost, coinCapNote, globalBest } = data;
             const starsCount = starInfo.stars;
-            ladderRenderSettlement(data.ladder);
+            ladderRenderSettlement(data.ladder || { weakCount: 0 });
 
             playSfx(starsCount >= 1 ? 'win' : 'lost');   // 過關 / 沒過關音效
 
@@ -126,8 +126,8 @@
                 titleElem.innerText = "👍 挑戰成功！";
                 subElem.innerText = "獲得一星榮譽 ⭐";
             } else {
-                titleElem.innerText = "💪 挑戰完成！";
-                subElem.innerText = "需獲得至少一顆星才會記錄時間喔！";
+                titleElem.innerText = "挑戰失敗❤️‍🩹";
+                subElem.innerText = "再接再厲！";
             }
 
             for (let i = 1; i <= 3; i++) {

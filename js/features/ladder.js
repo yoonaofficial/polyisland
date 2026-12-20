@@ -14,7 +14,7 @@ const LADDER_HINT_POINTS = 3;          // 每次挑戰的提示點
 const LADDER_ADVANCE_GAP = 3;          // 答對升階／排入後續佇列間隔
 const LADDER_RETRY_GAP = 3;            // 答錯或降級後冷卻間隔（3 題）
 const LADDER_MAX_RETRY = 2;            // 練習模式同一題最多重出次數（挑戰模式第 2 次答錯直接淘汰）
-const LADDER_MAX_PRESENT_FACTOR = 4;   // 呈現次數上限安全閥 = 題數 × 4
+const LADDER_MAX_PRESENT_FACTOR = 2.5;   // 呈現次數上限安全閥 = 題數 × 4
 const LADDER_PASS_RATIO = 0.6;
 const LADDER_STAR3_MAX_HINTS = 0;
 const LADDER_WARMUP_ENABLED = true;
@@ -263,7 +263,7 @@ async function ladderLoadReviewItems(coreCount, coreIds) {
         picked.push({
             key: `R:${c.lessonKey}:${c.stateKey}`, stateKey: c.stateKey, ref: ladderReviewRef(S.mode, c.row, c.idx),
             idx: coreCount + picked.length, prev: c.st, lv, mastered: false, review: false,
-            wrong: 0, hints: 0, retries: 0, cooldown: 0, midAttempted: false, highAttempted: false,
+            wrong: 0, hints: 0, retries: 0, cooldown: 0, isRevenge: false, midAttempted: false, highAttempted: false,
             midFirstPassed: false, highFirstPassed: false, needTeach: false, touched: false,
             isReview: true, originLessonKey: c.lessonKey, originUnitId: c.unitId, originLesson: c.lesson,
             originTotal: c.total, originStored: c.stored
@@ -437,7 +437,7 @@ async function ladderBegin() {
         if (S.mode === 'blocks') lv = Math.max(lv, 2);
         return {
             key: keys[idx], ref: ref, idx: idx, prev: st, lv: lv, mastered: false, review: false,
-            wrong: 0, hints: 0, retries: 0, cooldown: 0,
+            wrong: 0, hints: 0, retries: 0, cooldown: 0, isRevenge: false,
             midAttempted: false, highAttempted: false, midFirstPassed: false, highFirstPassed: false,
             needTeach: false, touched: false
         };
@@ -668,6 +668,7 @@ function ladderResolveLadderAnswer(c) {
             } else {
                 it.lv = 2; // 高答錯跳回中難度；中答錯維持中難度
                 it.cooldown = LADDER_RETRY_GAP;
+                it.isRevenge = true;
                 S.cooldownQueue.push(it);
             }
         } else {
@@ -677,6 +678,7 @@ function ladderResolveLadderAnswer(c) {
                 it.review = true;
             } else {
                 it.cooldown = LADDER_RETRY_GAP;
+                it.isRevenge = true;
                 S.cooldownQueue.push(it);
             }
         }
@@ -735,7 +737,9 @@ function ladderFinalScore() {
 function ladderSettlementInfo() {
     const S = ladderSession;
     const reviews = ladderReviewItems();
+    const weakCount = ladderCoreItems().filter(i => !i.mastered).length;
     return {
+        weakCount,
         mastered: ladderCoreItems().filter(i => i.mastered).length, total: S.totalItems,
         review: ladderCoreItems().filter(i => i.review).length,
         reviewTotal: reviews.length, reviewMastered: reviews.filter(i => i.mastered).length,
@@ -747,23 +751,102 @@ function ladderSettlementInfo() {
     };
 }
 
+
+/* ---------- 結算一鍵複習：只練未達標錯題 ---------- */
+let ladderLastWeakPool = null;
+
+function ladderCollectWeakItems() {
+    const S = ladderSession;
+    const core = ladderCoreItems();
+    const weak = core.filter(i => !i.mastered);
+    if (!weak.length) return null;
+    return {
+        mode: S.mode,
+        lesson: S.lesson,
+        lessonKey: S.lessonKey,
+        kind: S.kind,
+        unitId: currentConfig.unit_id,
+        items: weak.map(i => ({
+            key: i.key,
+            ref: i.ref,
+            idx: i.idx,
+            prev: i.prev,
+            lv: Math.max(2, i.lv || 2),
+            isReview: false
+        }))
+    };
+}
+
+async function ladderStartWeakReview() {
+    const pool = ladderLastWeakPool;
+    if (!pool || !pool.items || !pool.items.length) return;
+    if (typeof closeModal === 'function') closeModal('modal-challenge-settlement');
+    try {
+        if (typeof ensureFeature === 'function') await ensureFeature(featureForMode(pool.mode));
+    } catch (e) { console.error(e); }
+
+    ladderResetSession();
+    const S = ladderSession;
+    S.active = true;
+    S.route = 'standard';
+    S.mode = pool.mode;
+    S.lesson = pool.lesson;
+    S.lessonKey = pool.lessonKey;
+    S.kind = pool.kind;
+    currentConfig.unit_id = pool.unitId || currentConfig.unit_id;
+    currentConfig.lesson = pool.lesson;
+    currentConfig.mode = pool.mode;
+    activeChallengeType = 'practice';
+
+    const stored = await ladderLoadState(S.lessonKey);
+    if (!S.active) return;
+
+    S.items = pool.items.map((p, idx) => ({
+        key: p.key, ref: p.ref, idx: idx, prev: stored[p.key] || p.prev || null,
+        lv: 2, mastered: false, review: false,
+        wrong: 0, hints: 0, retries: 0, cooldown: 0, isRevenge: false,
+        midAttempted: false, highAttempted: false, midFirstPassed: false, highFirstPassed: false,
+        needTeach: false, touched: false
+    }));
+    S.totalItems = S.items.length;
+    S.mainQueue = S.items.slice();
+    S.cooldownQueue = [];
+    S.phase = 'ladder';
+    totalChallengeQuestions = 999999;
+
+    challengeSessionStartTime = Date.now();
+    if (typeof startActiveTimeTracking === 'function') startActiveTimeTracking();
+    isIdlePaused = false;
+    if (typeof resetIdleTimer === 'function') resetIdleTimer();
+
+    ladderPresentNext();
+}
+
 function ladderRenderSettlement(info) {
     const box = byId('ld-settle-extra');
-    if (!box) return;
-    if (!info) { box.style.display = 'none'; box.innerHTML = ''; return; }
-    const lines = [`🧠 熟練 ${info.mastered} / ${info.total} 題（${info.route === 'direct' ? '挑戰模式' : '練習模式'}）`];
-    if (info.route === 'direct') {
-        lines.push(`🎯 首次答對：中 ${info.firstPassMid}/${info.total}｜高 ${info.firstPassHigh}/${info.total}`);
-    } else {
-        lines.push(`📘 練習首次無提示：中 ${info.practiceFirstMid}/${info.total}｜高 ${info.practiceFirstHigh}/${info.total}`);
-        if (info.isDecayFallback) lines.push(`⚠️ 已進入熟練衰減階段，改發保底獎勵`);
+    if (box) { box.style.display = 'none'; box.innerHTML = ''; }
+    let btn = byId('btn-ld-weak-review');
+    const modalCard = box ? box.closest('.custom-modal-card') : null;
+    if (!btn && modalCard) {
+        btn = document.createElement('button');
+        btn.id = 'btn-ld-weak-review';
+        btn.className = 'btn-3d btn-3d-blue';
+        btn.style.cssText = 'display:none; width:100%; padding:12px; margin-bottom:10px; font-size:1rem; font-weight:900;';
+        btn.onclick = ladderStartWeakReview;
+        const contBtn = modalCard.querySelector('button[onclick*="closeSettlementAndReturn"]');
+        if (contBtn) modalCard.insertBefore(btn, contBtn);
+        else modalCard.appendChild(btn);
     }
-    lines.push(`💡 使用提示點 ${info.hints} 個`);
-    if (info.bestCombo >= 2) lines.push(`🔥 最高 ${info.bestCombo} 連擊`);
-    if (info.reviewTotal) lines.push(`🔁 複習題完成 ${info.reviewMastered} / ${info.reviewTotal} 題`);
-    if (info.review) lines.push(`📌 待複習 ${info.review} 題（下次同題型新關會再出現）`);
-    box.innerHTML = lines.map(t => `<div>${ladderEsc(t)}</div>`).join('');
-    box.style.display = 'block';
+    const weakCount = (info && typeof info.weakCount === 'number') ? info.weakCount : 0;
+    if (btn) {
+        if (weakCount > 0 && ladderLastWeakPool && ladderLastWeakPool.items && ladderLastWeakPool.items.length > 0) {
+            const estSec = Math.max(20, weakCount * 12);
+            btn.innerHTML = `<i class="fa-solid fa-bolt"></i> 只練這 ${weakCount} 題（約 ${estSec} 秒）`;
+            btn.style.display = 'block';
+        } else {
+            btn.style.display = 'none';
+        }
+    }
     const heartBtn = byId('btn-settlement-heart-help');
     if (heartBtn) heartBtn.style.display = (typeof getHearts === 'function' && getHearts() <= 0) ? 'block' : 'none';
 }
@@ -785,6 +868,7 @@ async function ladderFinish() {
             if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ badgeAwardedLessons: awarded }, { merge: true }); } catch (e) {} }
         }
     }
+    ladderLastWeakPool = ladderCollectWeakItems();
     await ladderSaveState();
     totalChallengeQuestions = S.totalItems;
     activeChallengeType = (S.route === 'direct') ? 'ladderd' : 'ladder';
@@ -922,7 +1006,7 @@ function ladderRenderProgress() {
         label.innerText = `熟練 ${mastered}/${S.totalItems}` + (hintsOn ? `　💡${S.hintPoints}` : '');
     }
     const titleEl = byId(LADDER_TITLE_ID[mode]);
-    if (titleEl) titleEl.innerText = `${LADDER_TITLE_NAME[mode]}${c && c.item && c.item.isReview ? '・複習' : ''}`;
+    if (titleEl) titleEl.innerText = `${LADDER_TITLE_NAME[mode]}${c && c.item && c.item.isReview ? '・複習' : (c && c.item && c.item.isRevenge ? '・復仇題' : '')}`;
 
     const page = byId(LADDER_PAGE_ID[mode]);
     const card = page ? page.querySelector('.sl-card') : null;
