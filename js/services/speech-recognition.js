@@ -25,15 +25,13 @@
         }
 
         function setRecordingVisualState(active) {
-            const on = !!active;
-            isRecording = on;
-            document.querySelectorAll('.btn-record').forEach(b => b.classList.toggle('recording', on));
+            isRecording = !!active;
+            document.querySelectorAll('.btn-record').forEach(b => b.classList.toggle('recording', !!active));
             const mode = currentConfig.mode;
             const rowId = (mode === 'word_shadow') ? 'ans-row-word-shadow' :
                           (mode === 'sentence_chat') ? 'ans-row-chat' : 'ans-row-shadow';
             const row = document.getElementById(rowId);
-            if (row) row.classList.toggle('is-recording', on);
-
+            if (row) row.classList.toggle('is-recording', !!active);
         }
 
         function releaseActiveMicStream() {
@@ -94,17 +92,11 @@
             }
 
             function forceResetMicrophoneSession() {
-                isToggling = false;
-                isStartingRecording = false;
-                speechSessionActive = false;
-                speechManualStop = true;
                 releaseActiveMicStream();
                 stopSpeechRecognition();
                 revokeUserAudioUrl();
                 resetSpeechEvalButtons();
                 setMicTroubleState(false);
-                setRecordingVisualState(false);
-                if (typeof restoreRecordingControls === 'function') restoreRecordingControls();
 
                 const targetLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-recognized-text' :
                                     (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-recognized-text' : 'lbl-recognized-text';
@@ -717,10 +709,6 @@
             lastRecognizedSpeechText = userSpeech;
             const lbl = getActiveRecognizedLbl();
             if (lbl) lbl.innerText = userSpeech;
-            if (typeof getActiveTypedInput === 'function') {
-                const activeInput = getActiveTypedInput();
-                if (activeInput && !isCurrentQuestionAnswered) activeInput.value = userSpeech;
-            }
 
             const evalBtn = getActiveEvalBtn();
             if (evalBtn) evalBtn.style.display = 'block';
@@ -781,9 +769,7 @@
                 if (speechSoundWatchdog) { clearTimeout(speechSoundWatchdog); speechSoundWatchdog = null; }
                 const activeLbl = getActiveRecognizedLbl();
                 if (typeof ladderNoteAnswerStarted === 'function') ladderNoteAnswerStarted('voice');
-                if (activeLbl && !lastRecognizedSpeechText) {
-                    activeLbl.innerText = micTrackLive ? "已收到聲音，辨識中..." : "辨識中（若上方無橘點請點重置鍵）...";
-                }
+                if (activeLbl && !lastRecognizedSpeechText) activeLbl.innerText = "已收到聲音，辨識中...";
             };
             rec.onaudiostart = markSpeechHeard;
             rec.onsoundstart = markSpeechHeard;
@@ -889,7 +875,8 @@
                 const wasRecording = isRecording;
                 isStartingRecording = false;
                 isToggling = false;
-                setRecordingVisualState(false);
+                isRecording = false;
+                document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
                 stopMediaRecording();
                 const activeLbl = getActiveRecognizedLbl();
                 if (wasRecording && !lastRecognizedSpeechText && activeLbl && activeLbl.innerText === "聆聽中，請開始發音...") {
