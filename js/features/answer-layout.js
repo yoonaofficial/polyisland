@@ -157,6 +157,10 @@
                 setClass(meta.ansRow, 'is-answered', answered);
                 if (rec) setClass(meta.ansRow, 'is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
             }
+            const typingBox = root.querySelector('.answer-typing-box');
+            if (typingBox && document.body.dataset.answerMode === 'type') {
+                setDisplay(typingBox, answered ? 'none' : 'flex');
+            }
             setClass(meta.wcArea, 'is-answered', answered);
             setClass(meta.actRow, 'is-answered', answered);
             setClass(meta.card, 'is-answered', answered);
@@ -397,3 +401,40 @@
                 if (typeof ladderNoteAnswerStarted === 'function') ladderNoteAnswerStarted('type');
             }
         }, { passive: true, capture: true });
+
+
+        /* ===== 步驟一：VisualViewport 鍵盤避讓（不改原有版面結構，只疊加 --kb-offset） ===== */
+        (function initViewportKeyboardAvoidance() {
+            const vv = window.visualViewport;
+            if (!vv) return;
+            let rafId = 0;
+            const updateOffset = () => {
+                rafId = 0;
+                const activeEl = document.activeElement;
+                const isTyping = !!(activeEl && activeEl.matches && activeEl.matches('input, textarea'));
+                const rawOffset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+                const kbOffset = (isTyping && rawOffset > 60) ? rawOffset : 0;
+                document.documentElement.style.setProperty('--kb-offset', kbOffset + 'px');
+                document.documentElement.classList.toggle('is-keyboard-open', kbOffset > 0);
+            };
+            const scheduleUpdate = () => {
+                if (rafId) return;
+                rafId = requestAnimationFrame(updateOffset);
+            };
+            vv.addEventListener('resize', scheduleUpdate, { passive: true });
+            vv.addEventListener('scroll', scheduleUpdate, { passive: true });
+            document.addEventListener('focusin', scheduleUpdate, { passive: true });
+            document.addEventListener('focusout', () => setTimeout(scheduleUpdate, 120), { passive: true });
+        })();
+
+
+        (function preventDefaultMicFocus() {
+            document.addEventListener('pointerdown', (e) => {
+                const micBtn = e.target && e.target.closest && e.target.closest('.btn-record');
+                if (!micBtn) return;
+                const activeEl = document.activeElement;
+                if (activeEl && activeEl.matches && activeEl.matches('.answer-typing-input')) {
+                    e.preventDefault();
+                }
+            }, { capture: true });
+        })();

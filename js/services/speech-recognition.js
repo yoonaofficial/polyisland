@@ -709,6 +709,10 @@
             lastRecognizedSpeechText = userSpeech;
             const lbl = getActiveRecognizedLbl();
             if (lbl) lbl.innerText = userSpeech;
+            if (typeof getActiveTypedInput === 'function') {
+                const activeInput = getActiveTypedInput();
+                if (activeInput && !isCurrentQuestionAnswered) activeInput.value = userSpeech;
+            }
 
             const evalBtn = getActiveEvalBtn();
             if (evalBtn) evalBtn.style.display = 'block';
@@ -769,7 +773,9 @@
                 if (speechSoundWatchdog) { clearTimeout(speechSoundWatchdog); speechSoundWatchdog = null; }
                 const activeLbl = getActiveRecognizedLbl();
                 if (typeof ladderNoteAnswerStarted === 'function') ladderNoteAnswerStarted('voice');
-                if (activeLbl && !lastRecognizedSpeechText) activeLbl.innerText = "已收到聲音，辨識中...";
+                if (activeLbl && !lastRecognizedSpeechText) {
+                    activeLbl.innerText = micTrackLive ? "已收到聲音，辨識中..." : "辨識中（若上方無橘點請點重置鍵）...";
+                }
             };
             rec.onaudiostart = markSpeechHeard;
             rec.onsoundstart = markSpeechHeard;

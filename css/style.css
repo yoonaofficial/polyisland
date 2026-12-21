@@ -2156,3 +2156,20 @@
 .shadow-layout .sl-step-main,.shadow-layout .sl-step-side{height:var(--level-btn-h)}
 #step-grammar #btn-check-grammar,#step-grammar #btn-grammar-action{height:var(--level-btn-h)}
 #step-grammar.active #box-grammar-result .btn-confirm{height:var(--level-btn-h)}
+
+
+/* 鍵盤彈出自適應避讓（VisualViewport） */
+.shadow-layout.active .act-row,
+#step-grammar.active .block-action-parallel-row,
+.trace-layout.active .trace-act-row,
+#step-word-list.active .ld-list-bar {
+  bottom: calc(12px + env(safe-area-inset-bottom) + var(--kb-offset, 0px));
+}
+.shadow-layout.active .result-box,
+#step-grammar.active #box-grammar-result,
+.trace-layout.active .trace-result-box {
+  bottom: calc(74px + env(safe-area-inset-bottom) + var(--kb-offset, 0px));
+}
+.shadow-layout.wc-layout.wc-typed.active .wc-area .result-box {
+  bottom: calc(74px + env(safe-area-inset-bottom) + var(--kb-offset, 0px)) !important;
+}
