@@ -159,7 +159,7 @@
                 if (rec) setClass(meta.ansRow, 'is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
             }
             if (meta.typingBox) {
-                setDisplay(meta.typingBox, answered ? 'none' : 'flex');
+                setDisplay(meta.typingBox, 'flex');
             }
             const micGroup = meta.ansRow ? meta.ansRow.querySelector('.ans-mic') : null;
             if (micGroup) {
@@ -217,7 +217,7 @@
             }
             __answerModeEls.boxes.forEach(box => {
                 const answered = !!box.closest('.ans-row')?.classList.contains('is-answered');
-                setDisplay(box, answered ? 'none' : 'flex');
+                setDisplay(box, 'flex');
                 const input = box.querySelector('.answer-typing-input');
                 if (input && input.value) input.value = '';
             });

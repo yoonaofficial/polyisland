@@ -1511,7 +1511,7 @@
             width: 100%; max-width: none; height: 100%; margin: 0; padding: 0 14px; box-sizing: border-box; font-size: 1.2rem; border-radius: 14px;
         }
         .wc-layout.wc-typed .wc-area .result-box { position: absolute; top: 0; left: 0; right: 0; height: 76px; margin: 0; z-index: 5; }
-        .wc-layout .wc-area.is-answered #area-word-choice-type { visibility: hidden; }
+        .wc-layout .wc-area.is-answered #area-word-choice-type { visibility: visible; }
         /* 字塊重組與單字選擇（挑戰）題目卡高度一致，下方的打字框、按鈕才會在同一個位置 */
         .blk-layout .sl-card, .wc-layout.wc-typed .sl-card { min-height: 182px; }
         .wc-layout #lbl-word-choice-sub { margin: 0; min-height: 0; line-height: 1.5; font-size: 1.2rem; font-weight: 800; color: #475569; }
@@ -1555,7 +1555,7 @@
         .shadow-layout .ans-row > .result-box { position: absolute; inset: 0; height: auto; z-index: 3; }
         .shadow-layout .ans-row:not(.is-answered) > .result-box { padding-right: 84px; }
         .shadow-layout .ans-row.is-answered > .result-box > div:first-child { -webkit-line-clamp: 2; }
-        .shadow-layout .ans-row.is-answered .answer-typing-box { visibility: hidden; }
+        .shadow-layout .ans-row.is-answered .answer-typing-box { visibility: visible; }
 
         .shadow-layout .ans-mic { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); display: flex; align-items: center; gap: 8px; z-index: 6; }
         .shadow-layout .ans-mic .sl-btn { max-width: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; }

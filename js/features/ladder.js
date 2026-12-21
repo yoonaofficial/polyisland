@@ -13,7 +13,8 @@ var LADDER_MODES = ['shadow', 'word_shadow', 'word_choice', 'blocks'];
 const LADDER_HINT_POINTS = 3;          // 每次挑戰的提示點
 const LADDER_ADVANCE_GAP = 3;          // 答對升階／排入後續佇列間隔
 const LADDER_RETRY_GAP = 3;            // 答錯或降級後冷卻間隔（3 題）
-const LADDER_MAX_RETRY = 2;            // 練習模式同一題最多重出次數（挑戰模式第 2 次答錯直接淘汰）
+const LADDER_MAX_RETRY = 2;
+const LADDER_MAX_SESSION_QUESTIONS = 20; // 一次最多出 20 題（不含第 1 階）            // 練習模式同一題最多重出次數（挑戰模式第 2 次答錯直接淘汰）
 const LADDER_MAX_PRESENT_FACTOR = 4;   // 呈現次數上限安全閥 = 題數 × 4
 const LADDER_PASS_RATIO = 0.6;
 const LADDER_STAR3_MAX_HINTS = 0;
@@ -47,7 +48,7 @@ function ladderResetSession() {
     Object.keys(ladderSession).forEach(k => delete ladderSession[k]);
     Object.assign(ladderSession, {
         active: false, route: 'standard', mode: '', lesson: '', lessonKey: '', kind: 'S',
-        items: [], mainQueue: [], cooldownQueue: [], totalItems: 0, presented: 0, lastKey: '', current: null, phase: 'idle',
+        items: [], mainQueue: [], cooldownQueue: [], totalItems: 0, presented: 0, gradedPresented: 0, lastKey: '', current: null, phase: 'idle',
         hintPoints: LADDER_HINT_POINTS, hintsUsedTotal: 0,
         // 新公式計數器（第 1 階不記任何 XP）
         firstPassMid: 0, firstPassHigh: 0, retryPassMid: 0,
@@ -458,6 +459,7 @@ async function ladderBegin() {
 /* ---------- 雙佇列排程（正常出題期 + 收尾期）---------- */
 function ladderPickNext() {
     const S = ladderSession;
+    if (S.gradedPresented >= LADDER_MAX_SESSION_QUESTIONS) return null;
     if (S.presented >= S.items.length * LADDER_MAX_PRESENT_FACTOR) return null;
 
     // 過濾掉已完成或已淘汰的題目
@@ -467,8 +469,7 @@ function ladderPickNext() {
     // 正常出題期：冷卻歸零優先插入
     const readyIdx = S.cooldownQueue.findIndex(i => i.cooldown <= 0);
     if (readyIdx !== -1) {
-        const pick = S.cooldownQueue.splice(readyIdx, 1)[0];
-        return pick;
+        return S.cooldownQueue.splice(readyIdx, 1)[0];
     }
 
     // 主佇列還有題目：從主佇列依序取出
@@ -588,6 +589,7 @@ function ladderResolveLadderAnswer(c) {
     const it = c.item;
     it.touched = true;
     S.presented++;
+    if (c.stage >= 2) S.gradedPresented = (S.gradedPresented || 0) + 1;
     S.lastKey = it.key;
     it.hints += (c.audioPaid ? 1 : 0) + (c.peekPaid ? 1 : 0);
 
@@ -661,9 +663,11 @@ function ladderResolveLadderAnswer(c) {
         }
         it.retries++;
 
+        const remainingPool = S.mainQueue.length + S.cooldownQueue.length;
+        const canRequeueBecauseShort = (S.gradedPresented + remainingPool) < LADDER_MAX_SESSION_QUESTIONS;
         if (isDirect) {
-            // 挑戰模式：第 2 次答錯直接淘汰；第 1 次答錯降級（高→中）或維持並冷卻 3 題
-            if (it.retries >= 2) {
+            // 挑戰模式：第 2 次答錯不再出現（除非整局總題數不足 20 題）
+            if (it.retries >= 2 && !canRequeueBecauseShort) {
                 it.review = true;
             } else {
                 it.lv = 2; // 高答錯跳回中難度；中答錯維持中難度
@@ -671,9 +675,9 @@ function ladderResolveLadderAnswer(c) {
                 S.cooldownQueue.push(it);
             }
         } else {
-            // 練習模式：無淘汰機制，冷卻 3 題後重出（最多 LADDER_MAX_RETRY 次防無限循環）
+            // 練習模式：第 2 次答錯也不再出現（除非整局總題數不足 20 題）
             it.lv = Math.max(S.mode === 'blocks' ? 2 : 1, it.lv - 1);
-            if (it.retries > LADDER_MAX_RETRY) {
+            if (it.retries >= 2 && !canRequeueBecauseShort) {
                 it.review = true;
             } else {
                 it.cooldown = LADDER_RETRY_GAP;
@@ -716,7 +720,11 @@ function ladderComputeStars() {
         if (m >= Math.round(N * 0.6) && h >= Math.round(N * 0.3)) return 1;
         return 0;
     }
-    // 練習模式不給星星
+    // 練習模式：依掌握度（熟練比例）正常給星（>=90% 3星, >=75% 2星, >=60% 1星）
+    const pct = ladderMasteryPercent();
+    if (pct >= 90) return 3;
+    if (pct >= 75) return 2;
+    if (pct >= 60) return 1;
     return 0;
 }
 
