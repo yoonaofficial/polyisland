@@ -2224,3 +2224,22 @@ body[data-answer-mode="voice"] .shadow-layout.active .ans-row:not(.is-answered).
   display: flex !important;
   z-index: 4;
 }
+
+
+/* 2026-12-21 v6：單一答題區隱藏辨識結果框、反灰未輸入送出鍵 */
+.shadow-layout .ans-row > .result-box,
+.shadow-layout.active .result-box {
+  display: none !important;
+}
+.shadow-layout.active .ans-row.is-answered > .result-box {
+  display: flex !important;
+}
+.btn-confirm:disabled,
+.btn-confirm.is-disabled {
+  background: #cbd5e1 !important;
+  border-bottom-color: #94a3b8 !important;
+  color: #f8fafc !important;
+  opacity: 0.75 !important;
+  cursor: not-allowed !important;
+  box-shadow: none !important;
+}

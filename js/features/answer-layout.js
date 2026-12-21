@@ -159,19 +159,18 @@
                 if (rec) setClass(meta.ansRow, 'is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
             }
             if (meta.typingBox) {
-                if (answered) {
-                    setDisplay(meta.typingBox, 'none');
-                } else if (document.body.dataset.answerMode === 'type') {
-                    setDisplay(meta.typingBox, 'flex');
-                }
+                setDisplay(meta.typingBox, answered ? 'none' : 'flex');
             }
             const micGroup = meta.ansRow ? meta.ansRow.querySelector('.ans-mic') : null;
             if (micGroup) {
                 micGroup.style.display = (answered || document.body.dataset.answerMode === 'type') ? 'none' : 'flex';
             }
+            // 單一答題區：完全隱藏辨識結果框，只留輸入框與判定結果
+            setClass(box, 'is-empty', true);
             setClass(meta.wcArea, 'is-answered', answered);
             setClass(meta.actRow, 'is-answered', answered);
             setClass(meta.card, 'is-answered', answered);
+            if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
         }
 
         function scheduleSyncResultBox(box) {
@@ -217,7 +216,8 @@
                 };
             }
             __answerModeEls.boxes.forEach(box => {
-                setDisplay(box, isType ? 'flex' : 'none');
+                const answered = !!box.closest('.ans-row')?.classList.contains('is-answered');
+                setDisplay(box, answered ? 'none' : 'flex');
                 const input = box.querySelector('.answer-typing-input');
                 if (input && input.value) input.value = '';
             });
@@ -259,7 +259,17 @@
             applyAnswerModeUI();
             if (answerInputMode === 'type') {
                 const input = getActiveTypedInput();
-                if (input) setTimeout(() => input.focus(), 80);
+                if (input) {
+                    const langMap = { korean: 'ko', japanese: 'ja', english: 'en' };
+                    const langCode = langMap[currentConfig.category] || 'ko';
+                    input.setAttribute('lang', langCode);
+                    setTimeout(() => {
+                        input.focus();
+                        if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
+                    }, 80);
+                }
+            } else if (typeof syncSubmitButtonsState === 'function') {
+                syncSubmitButtonsState();
             }
         }
 
@@ -461,3 +471,48 @@
             document.addEventListener('focusin', scheduleUpdate, { passive: true });
             document.addEventListener('focusout', () => setTimeout(scheduleUpdate, 120), { passive: true });
         })();
+
+
+        function syncSubmitButtonsState() {
+            const activePage = document.querySelector('.step-page.active');
+            if (!activePage) return;
+
+            // 1. 句子跟讀 / 單字跟讀 / 對話挑戰：輸入框有字或已辨識出文字才啟用「送出答案」
+            if (activePage.matches('.shadow-layout') && !activePage.matches('.wc-layout, .blk-layout')) {
+                const typedInput = activePage.querySelector('.answer-typing-input');
+                const hasTyped = !!(typedInput && typedInput.value.trim());
+                const hasSpeech = !!(typeof lastRecognizedSpeechText === 'string' && lastRecognizedSpeechText.trim());
+                const enable = hasTyped || hasSpeech;
+                activePage.querySelectorAll('.answer-submit-btn').forEach(btn => {
+                    btn.disabled = !enable;
+                    btn.classList.toggle('is-disabled', !enable);
+                });
+            }
+
+            // 2. 字塊重組：有選字塊或有輸入文字才啟用「檢查答案」
+            if (activePage.id === 'step-quiz-blocks') {
+                const blkInp = byId('input-block-typed');
+                const hasBlk = (typeof selectedBlockIndices !== 'undefined' && Array.isArray(selectedBlockIndices) && selectedBlockIndices.length > 0)
+                    || !!(blkInp && blkInp.value.trim());
+                const chkBtn = byId('btn-check-block');
+                if (chkBtn && !isCurrentQuestionAnswered) {
+                    chkBtn.disabled = !hasBlk;
+                    chkBtn.classList.toggle('is-disabled', !hasBlk);
+                }
+            }
+
+            // 3. 單字選擇（打字模式）：有輸入才啟用「檢查答案」
+            if (activePage.id === 'step-quiz-word-choice' && activePage.classList.contains('wc-typed')) {
+                const wcInp = byId('input-word-choice-typed');
+                const hasWc = !!(wcInp && wcInp.value.trim());
+                const wcBtn = byId('btn-submit-word-choice-typed');
+                if (wcBtn && !isCurrentQuestionAnswered) {
+                    wcBtn.disabled = !hasWc;
+                    wcBtn.classList.toggle('is-disabled', !hasWc);
+                }
+            }
+        }
+
+        document.addEventListener('input', () => {
+            if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
+        }, { passive: true, capture: true });

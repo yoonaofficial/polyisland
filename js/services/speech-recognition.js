@@ -732,6 +732,7 @@
 
             const evalBtn = getActiveEvalBtn();
             if (evalBtn) evalBtn.style.display = 'block';
+            if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
         }
 
         function initSpeechRecognition() {
