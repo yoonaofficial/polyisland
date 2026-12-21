@@ -13,6 +13,42 @@
         let speechRestartTimer = null;
         let speechSoundWatchdog = null;
         let speechHeardSound = false;
+        let micStreamActive = null;
+        let micTrackLive = false;
+
+        function setMicTroubleState(enabled) {
+            const mode = currentConfig.mode;
+            const rowId = (mode === 'word_shadow') ? 'ans-row-word-shadow' :
+                          (mode === 'sentence_chat') ? 'ans-row-chat' : 'ans-row-shadow';
+            const row = document.getElementById(rowId);
+            if (row) row.classList.toggle('is-mic-trouble', !!enabled);
+        }
+
+        function setRecordingVisualState(active) {
+            isRecording = !!active;
+            document.querySelectorAll('.btn-record').forEach(b => b.classList.toggle('recording', !!active));
+            const mode = currentConfig.mode;
+            const rowId = (mode === 'word_shadow') ? 'ans-row-word-shadow' :
+                          (mode === 'sentence_chat') ? 'ans-row-chat' : 'ans-row-shadow';
+            const row = document.getElementById(rowId);
+            if (row) row.classList.toggle('is-recording', !!active);
+        }
+
+        function releaseActiveMicStream() {
+            if (micStreamActive) {
+                try {
+                    micStreamActive.getTracks().forEach(track => {
+                        track.onended = null;
+                        track.onmute = null;
+                        track.onunmute = null;
+                        track.stop();
+                        track.enabled = false;
+                    });
+                } catch (e) {}
+                micStreamActive = null;
+            }
+            micTrackLive = false;
+        }
 
             function hideRecordingControls() {
                 const activeMode = currentConfig.mode;
@@ -56,9 +92,11 @@
             }
 
             function forceResetMicrophoneSession() {
+                releaseActiveMicStream();
                 stopSpeechRecognition();
                 revokeUserAudioUrl();
                 resetSpeechEvalButtons();
+                setMicTroubleState(false);
 
                 const targetLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-recognized-text' :
                                     (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-recognized-text' : 'lbl-recognized-text';
@@ -102,12 +140,15 @@
                 if (mediaRecorder.stream) {
                     try {
                         mediaRecorder.stream.getTracks().forEach(track => {
+                            track.onended = null;
                             track.stop();
                             track.enabled = false;
                         });
                     } catch (e) {}
                 }
+                mediaRecorder = null;
             }
+            releaseActiveMicStream();
         }
 
         function stopSpeechRecognition() {
@@ -130,9 +171,8 @@
                 recognition = null;
             }
             stopMediaRecording();
-            isRecording = false;
             isToggling = false;
-            document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
+            setRecordingVisualState(false);
         }
 
         function revealShadowAnswer() {
@@ -724,6 +764,8 @@
 
             const markSpeechHeard = () => {
                 speechHeardSound = true;
+                setMicTroubleState(false);
+                setRecordingVisualState(true);
                 if (speechSoundWatchdog) { clearTimeout(speechSoundWatchdog); speechSoundWatchdog = null; }
                 const activeLbl = getActiveRecognizedLbl();
                 if (typeof ladderNoteAnswerStarted === 'function') ladderNoteAnswerStarted('voice');
@@ -735,18 +777,21 @@
             rec.onstart = () => {
                 isStartingRecording = false;
                 isToggling = false;
-                isRecording = true;
-                document.querySelectorAll('.btn-record').forEach(b => b.classList.add('recording'));
+                // 若硬體音訊軌道已確認 live，才維持錄音紅燈；否則等 onaudiostart 才亮
+                if (micTrackLive) {
+                    setRecordingVisualState(true);
+                }
                 const activeLbl = getActiveRecognizedLbl();
-                if (activeLbl) activeLbl.innerText = "麥克風已啟動，請開始發音...";
+                if (activeLbl && !lastRecognizedSpeechText) activeLbl.innerText = micTrackLive ? "麥克風已啟動，請開始發音..." : "正在確認收音訊號...";
                 if (speechSoundWatchdog) clearTimeout(speechSoundWatchdog);
                 speechSoundWatchdog = setTimeout(() => {
                     speechSoundWatchdog = null;
                     if (!speechSessionActive || speechManualStop || recognition !== rec || speechHeardSound || lastRecognizedSpeechText) return;
                     if (typeof ladderNoteDeviceIssue === 'function') ladderNoteDeviceIssue();
+                    setMicTroubleState(true);
                     stopSpeechRecognition();
                     const lbl2 = getActiveRecognizedLbl();
-                    if (lbl2) lbl2.innerText = "沒有收到聲音，可能是麥克風或瀏覽器未真正啟動。這次不算答錯，可再試一次或改用打字作答。";
+                    if (lbl2) lbl2.innerText = "沒有收到聲音，可能是麥克風或瀏覽器未真正啟動。這次不算答錯，可點右側重置鍵重試或改用打字作答。";
                 }, 4000);
             };
 
@@ -780,8 +825,8 @@
                 speechSessionActive = false;
                 isStartingRecording = false;
                 isToggling = false;
-                isRecording = false;
-                document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
+                setRecordingVisualState(false);
+                setMicTroubleState(true);
                 stopMediaRecording();
 
                 let errMsg = "語音辨識發生錯誤，請再試一次";
@@ -811,15 +856,16 @@
                         speechCommittedTranscript = [speechCommittedTranscript, speechCurrentFinalTranscript].filter(Boolean).join(' ').trim();
                         speechCurrentFinalTranscript = '';
                     }
-                    isRecording = true;
-                    document.querySelectorAll('.btn-record').forEach(b => b.classList.add('recording'));
+                    if (micTrackLive) {
+                        setRecordingVisualState(true);
+                    }
                     speechRestartTimer = setTimeout(() => {
                         speechRestartTimer = null;
-                        if (!speechSessionActive || speechManualStop || recognition !== rec) return;
+                        if (!speechSessionActive || speechManualStop || recognition !== rec || !micTrackLive) return;
                         try { rec.start(); } catch (e) {
                             speechSessionActive = false;
-                            isRecording = false;
-                            document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
+                            setRecordingVisualState(false);
+                            setMicTroubleState(true);
                             stopMediaRecording();
                         }
                     }, 250);

@@ -284,35 +284,83 @@
                     lastRecognizedSpeechText = "";
                     revokeUserAudioUrl();
                     resetSpeechEvalButtons();
+                    setMicTroubleState(false);
+
+                    const activeLbl = getActiveRecognizedLbl();
+                    if (activeLbl) activeLbl.innerText = "正在啟動麥克風...";
+
+                    // 方案一：先確認 getUserMedia 硬體音訊軌道真正 live，才亮起錄音狀態
+                    if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+                        try {
+                            releaseActiveMicStream();
+                            const stream = await navigator.mediaDevices.getUserMedia({
+                                audio: {
+                                    echoCancellation: true,
+                                    noiseSuppression: true,
+                                    autoGainControl: true
+                                }
+                            });
+                            const audioTrack = stream.getAudioTracks()[0];
+                            if (!audioTrack || audioTrack.readyState !== 'live') {
+                                stream.getTracks().forEach(t => t.stop());
+                                isStartingRecording = false;
+                                setMicTroubleState(true);
+                                if (activeLbl) activeLbl.innerText = "麥克風未能正常啟動，請點重置鍵重試或改用打字作答";
+                                return;
+                            }
+                            micStreamActive = stream;
+                            micTrackLive = true;
+                            audioTrack.onended = () => {
+                                micTrackLive = false;
+                                if (isRecording) {
+                                    setMicTroubleState(true);
+                                    stopSpeechRecognition();
+                                }
+                            };
+                        } catch (permErr) {
+                            console.warn("getUserMedia 取得麥克風失敗:", permErr);
+                            isStartingRecording = false;
+                            setMicTroubleState(true);
+                            if (activeLbl) {
+                                activeLbl.innerText = (permErr && permErr.name === 'NotAllowedError')
+                                    ? "麥克風權限未開啟，請允許權限後點重置鍵重試或改用打字"
+                                    : "無法開啟麥克風裝置，請點重置鍵重試或改用打字作答";
+                            }
+                            return;
+                        }
+                    }
 
                     const ok = initSpeechRecognition();
                     if (ok && recognition) {
-                        // 不先假裝已錄音；等 SpeechRecognition onstart 才顯示錄音狀態
-                        isRecording = false;
-                        const activeLbl = getActiveRecognizedLbl();
-                        if (activeLbl) activeLbl.innerText = "正在啟動麥克風...";
+                        if (micTrackLive) {
+                            setRecordingVisualState(true);
+                            if (activeLbl) activeLbl.innerText = "麥克風已啟動，請開始發音...";
+                        }
                         recognition.start();
 
-                        // 啟動保險：20 秒仍未開始錄音，自動復原按鈕，避免按鈕卡死無反應
                         const startedRec = recognition;
                         setTimeout(() => {
                             if (recognition === startedRec && isStartingRecording) {
+                                setMicTroubleState(true);
                                 stopSpeechRecognition();
                                 const l = getActiveRecognizedLbl();
                                 if (l) l.innerText = "麥克風啟動逾時，請確認已允許麥克風權限後再試一次";
                             }
-                        }, 20000);
+                        }, 8000);
                     } else {
                         isStartingRecording = false;
+                        releaseActiveMicStream();
+                        setMicTroubleState(true);
                     }
                 }
             } catch (err) {
                 console.warn("切換錄音異常:", err);
+                setMicTroubleState(true);
                 stopSpeechRecognition();
                 const activeLbl = getActiveRecognizedLbl();
                 if (activeLbl) activeLbl.innerText = "無法啟動麥克風，請點擊右側重置鍵後再試";
             } finally {
-                setTimeout(() => { isToggling = false; }, 300);   // 還原傍晚版切換鎖，避免 iOS 連點把剛啟動的錄音 abort
+                setTimeout(() => { isToggling = false; }, 300);
             }
         }
         (function initShadowLayoutObservers() {
