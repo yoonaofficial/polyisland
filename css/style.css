@@ -2212,3 +2212,15 @@ html.is-keyboard-open {
   padding: 0 16px !important;
   justify-content: center !important;
 }
+
+
+/* 2026-12-21 錄音與鍵盤互斥及送出後隱藏 */
+body[data-answer-mode="type"] .shadow-layout.active .ans-mic,
+.shadow-layout.active .ans-row.is-answered .ans-mic {
+  display: none !important;
+  visibility: hidden !important;
+}
+body[data-answer-mode="voice"] .shadow-layout.active .ans-row:not(.is-answered).is-recording .answer-typing-box {
+  display: flex !important;
+  z-index: 4;
+}

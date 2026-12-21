@@ -125,6 +125,7 @@
                     score: box.querySelector('.score-badge'),
                     label: box.querySelector('.rl-label'),
                     ansRow: root.querySelector('.ans-row'),
+                    typingBox: root.querySelector('.answer-typing-box'),
                     wcArea: root.querySelector('.wc-area'),
                     actRow: root.querySelector('.act-row'),
                     card: root.querySelector('.sl-card')
@@ -157,6 +158,17 @@
                 setClass(meta.ansRow, 'is-answered', answered);
                 if (rec) setClass(meta.ansRow, 'is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
             }
+            if (meta.typingBox) {
+                if (answered) {
+                    setDisplay(meta.typingBox, 'none');
+                } else if (document.body.dataset.answerMode === 'type') {
+                    setDisplay(meta.typingBox, 'flex');
+                }
+            }
+            const micGroup = meta.ansRow ? meta.ansRow.querySelector('.ans-mic') : null;
+            if (micGroup) {
+                micGroup.style.display = (answered || document.body.dataset.answerMode === 'type') ? 'none' : 'flex';
+            }
             setClass(meta.wcArea, 'is-answered', answered);
             setClass(meta.actRow, 'is-answered', answered);
             setClass(meta.card, 'is-answered', answered);
@@ -180,9 +192,15 @@
 
         function syncMicButtonsForAnswerMode() {
             const isType = (answerInputMode === 'type');
+            const isAnswered = !!document.querySelector('.step-page.active .ans-row.is-answered');
             ANSWER_MIC_BTN_IDS.forEach(id => {
                 const el = byId(id);
-                if (el) el.style.display = isType ? 'none' : 'inline-flex';
+                if (!el) return;
+                if (isType || isAnswered) {
+                    el.style.display = 'none';
+                } else {
+                    el.style.display = 'inline-flex';
+                }
             });
         }
 
@@ -205,6 +223,7 @@
             });
             __answerModeEls.toggles.forEach(btn => {
                 const icon = btn.querySelector('i');
+                // 錄音按鍵出現時（voice）顯示鍵盤符號；鍵盤出現時（type）顯示麥克風符號
                 const iconClass = isType ? 'fa-solid fa-microphone' : 'fa-solid fa-keyboard';
                 if (icon && icon.className !== iconClass) icon.className = iconClass;
                 const title = isType ? '改用語音作答' : '改用打字作答';
@@ -309,7 +328,15 @@
                                 return;
                             }
                             micStreamActive = stream;
-                            micTrackLive = true;
+                            micTrackLive = !audioTrack.muted && audioTrack.readyState === 'live';
+                            audioTrack.onmute = () => {
+                                micTrackLive = false;
+                                if (isRecording) setMicTroubleState(true);
+                            };
+                            audioTrack.onunmute = () => {
+                                micTrackLive = audioTrack.readyState === 'live';
+                                if (micTrackLive) setMicTroubleState(false);
+                            };
                             audioTrack.onended = () => {
                                 micTrackLive = false;
                                 if (isRecording) {
@@ -335,6 +362,10 @@
                         if (micTrackLive) {
                             setRecordingVisualState(true);
                             if (activeLbl) activeLbl.innerText = "麥克風已啟動，請開始發音...";
+                        } else {
+                            setRecordingVisualState(false);
+                            setMicTroubleState(true);
+                            if (activeLbl) activeLbl.innerText = "麥克風未亮燈（靜音或被佔用），請點重置鍵重試";
                         }
                         recognition.start();
 
@@ -397,3 +428,36 @@
                 if (typeof ladderNoteAnswerStarted === 'function') ladderNoteAnswerStarted('type');
             }
         }, { passive: true, capture: true });
+
+        /* ===== 單一答題區整合：防搶焦點 + VisualViewport 鍵盤避讓 ===== */
+        (function initUnifiedAnswerGuards() {
+            document.addEventListener('pointerdown', (e) => {
+                const micBtn = e.target && e.target.closest && e.target.closest('.btn-record');
+                if (!micBtn) return;
+                const activeEl = document.activeElement;
+                if (activeEl && activeEl.matches && activeEl.matches('.answer-typing-input')) {
+                    e.preventDefault();
+                }
+            }, { capture: true });
+
+            const vv = window.visualViewport;
+            if (!vv) return;
+            let rafId = 0;
+            const updateOffset = () => {
+                rafId = 0;
+                const activeEl = document.activeElement;
+                const isTyping = !!(activeEl && activeEl.matches && activeEl.matches('input, textarea'));
+                const rawOffset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+                const kbOffset = (isTyping && rawOffset > 60) ? rawOffset : 0;
+                document.documentElement.style.setProperty('--kb-offset', kbOffset + 'px');
+                document.documentElement.classList.toggle('is-keyboard-open', kbOffset > 0);
+            };
+            const scheduleUpdate = () => {
+                if (rafId) return;
+                rafId = requestAnimationFrame(updateOffset);
+            };
+            vv.addEventListener('resize', scheduleUpdate, { passive: true });
+            vv.addEventListener('scroll', scheduleUpdate, { passive: true });
+            document.addEventListener('focusin', scheduleUpdate, { passive: true });
+            document.addEventListener('focusout', () => setTimeout(scheduleUpdate, 120), { passive: true });
+        })();
