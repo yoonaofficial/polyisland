@@ -33,16 +33,7 @@
                           (mode === 'sentence_chat') ? 'ans-row-chat' : 'ans-row-shadow';
             const row = document.getElementById(rowId);
             if (row) row.classList.toggle('is-recording', on);
-            const pageId = (mode === 'word_shadow') ? 'step-quiz-word-shadow' :
-                           (mode === 'sentence_chat') ? 'step-quiz-sentence-chat' : 'step-quiz-shadow';
-            const page = document.getElementById(pageId);
-            const toggleBtn = page ? page.querySelector('.act-toggle') : null;
-            if (toggleBtn) {
-                toggleBtn.classList.toggle('recording', on);
-                toggleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-                const ic = toggleBtn.querySelector('i');
-                if (ic) ic.className = on ? 'fa-solid fa-stop' : 'fa-solid fa-microphone';
-            }
+
         }
 
         function releaseActiveMicStream() {
@@ -103,11 +94,17 @@
             }
 
             function forceResetMicrophoneSession() {
+                isToggling = false;
+                isStartingRecording = false;
+                speechSessionActive = false;
+                speechManualStop = true;
                 releaseActiveMicStream();
                 stopSpeechRecognition();
                 revokeUserAudioUrl();
                 resetSpeechEvalButtons();
                 setMicTroubleState(false);
+                setRecordingVisualState(false);
+                if (typeof restoreRecordingControls === 'function') restoreRecordingControls();
 
                 const targetLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-recognized-text' :
                                     (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-recognized-text' : 'lbl-recognized-text';

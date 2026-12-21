@@ -417,7 +417,7 @@
         /* ===== 單一答題區整合：防搶焦點 + VisualViewport 鍵盤避讓 ===== */
         (function initUnifiedAnswerGuards() {
             document.addEventListener('pointerdown', (e) => {
-                const micBtn = e.target && e.target.closest && e.target.closest('.btn-record, .act-toggle');
+                const micBtn = e.target && e.target.closest && e.target.closest('.btn-record');
                 if (!micBtn) return;
                 const activeEl = document.activeElement;
                 if (activeEl && activeEl.matches && activeEl.matches('.answer-typing-input')) {

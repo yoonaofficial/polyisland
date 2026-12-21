@@ -2158,22 +2158,57 @@
 #step-grammar.active #box-grammar-result .btn-confirm{height:var(--level-btn-h)}
 
 
-/* 鍵盤彈出自適應避讓（VisualViewport） */
+/* 鍵盤彈出自適應避讓（VisualViewport）+ 錄音鍵/重置鍵移至送出答案上方 */
+:root {
+  --kb-offset: 0px;
+  --kb-toolbar-pad: 0px;
+}
+html.is-keyboard-open {
+  --kb-toolbar-pad: 96px;
+}
 .shadow-layout.active .act-row,
 #step-grammar.active .block-action-parallel-row,
 .trace-layout.active .trace-act-row,
 #step-word-list.active .ld-list-bar {
-  bottom: calc(12px + env(safe-area-inset-bottom) + var(--kb-offset, 0px));
+  bottom: calc(12px + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px));
 }
 .shadow-layout.active .result-box,
 #step-grammar.active #box-grammar-result,
 .trace-layout.active .trace-result-box {
-  bottom: calc(74px + env(safe-area-inset-bottom) + var(--kb-offset, 0px));
+  bottom: calc(74px + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px));
 }
 .shadow-layout.wc-layout.wc-typed.active .wc-area .result-box {
-  bottom: calc(74px + env(safe-area-inset-bottom) + var(--kb-offset, 0px)) !important;
+  bottom: calc(74px + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px)) !important;
 }
 
-
-/* 單一錄音鍵整合：隱藏輸入框右側重複的紅色大麥克風鍵，保留左下角切換/錄音鍵 */
-.shadow-layout .ans-mic .btn-record { display: none !important; }
+/* 錄音鍵置中、橘色重置鍵靠左（維持原本兩鍵相對位置），固定於送出答案上方 */
+.shadow-layout.active .ans-mic {
+  position: fixed !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: calc(80px + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px)) !important;
+  transform: translateX(-50%) !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 12px !important;
+  z-index: 95 !important;
+}
+.shadow-layout.active .ans-mic .btn-record {
+  display: inline-flex !important;
+  visibility: visible !important;
+}
+.shadow-layout.active .ans-mic .btn-mic-reset {
+  position: static !important;
+  display: inline-flex !important;
+  visibility: visible !important;
+}
+.shadow-layout .ans-row:not(.is-answered) > .result-box {
+  padding-right: 12px !important;
+}
+.shadow-layout .voice-hint-box {
+  padding: 0 16px !important;
+  justify-content: center !important;
+}
