@@ -229,9 +229,10 @@
                 const title = isType ? '改用語音作答' : '改用打字作答';
                 if (btn.title !== title) btn.title = title;
             });
-            __answerModeEls.submits.forEach(btn => setDisplay(btn, isType ? 'flex' : 'none'));
+            __answerModeEls.submits.forEach(btn => setDisplay(btn, 'flex'));
             syncAllResultBoxes();
             syncMicButtonsForAnswerMode();
+            if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
         }
 
         function getActiveTypedInput() {
@@ -263,14 +264,11 @@
                     const langMap = { korean: 'ko', japanese: 'ja', english: 'en' };
                     const langCode = langMap[currentConfig.category] || 'ko';
                     input.setAttribute('lang', langCode);
-                    setTimeout(() => {
-                        input.focus();
-                        if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
-                    }, 80);
+                    // 關鍵：iOS Safari 必須在點擊手勢的同步流程內呼叫 focus() 才會彈出鍵盤
+                    try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); }
                 }
-            } else if (typeof syncSubmitButtonsState === 'function') {
-                syncSubmitButtonsState();
             }
+            if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
         }
 
         function submitTypedAnswer() {

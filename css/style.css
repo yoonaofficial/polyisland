@@ -2243,3 +2243,82 @@ body[data-answer-mode="voice"] .shadow-layout.active .ans-row:not(.is-answered).
   cursor: not-allowed !important;
   box-shadow: none !important;
 }
+
+
+/* ===== 2026-12-22 v7：移除「點右邊麥克風開始說話」框、統一保留送出答案、鍵盤彈出防重疊與小螢幕適配 (iPhone X 等) ===== */
+
+/* 2. 完全隱藏「點右邊麥克風開始說話」提示框 */
+.shadow-layout .voice-hint-box,
+body[data-answer-mode="voice"] .shadow-layout .ans-row.result-empty .voice-hint-box {
+  display: none !important;
+}
+
+/* 2. 錄音前與打字前都保留「送出答案」按鍵（反灰不可點） */
+.shadow-layout .act-main .answer-submit-btn {
+  display: flex !important;
+}
+
+/* 3. 鍵盤彈出時改為緊湊排版：固定題目卡在視窗內、壓縮間距、不讓按鍵蓋到文字輸入框，支援 iPhone X (375x812) 等小螢幕 */
+html.is-keyboard-open .shadow-layout.active .challenge-top-bar {
+  margin-bottom: 4px !important;
+}
+html.is-keyboard-open .shadow-layout.active .timer-progress-wrapper {
+  margin-bottom: 4px !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-card {
+  padding: 28px 10px 6px 10px !important;
+  margin-bottom: 6px !important;
+  min-height: 0 !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target {
+  height: 48px !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target.sl-word {
+  height: 44px !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target .target-text {
+  font-size: 1.35rem !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target.sl-word .target-text {
+  font-size: 2rem !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-sub {
+  height: 22px !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-trans {
+  height: 34px !important;
+  margin-top: 2px !important;
+  padding-top: 2px !important;
+}
+html.is-keyboard-open .shadow-layout.active .ans-row {
+  height: 54px !important;
+  margin-top: 2px !important;
+}
+html.is-keyboard-open .shadow-layout.active .ans-row .answer-typing-input {
+  height: 54px !important;
+  font-size: 1.05rem !important;
+}
+/* 鍵盤彈出時，讓底部動作列改為緊貼輸入框下方流動排版，絕對不會重疊或蓋住輸入框，也不把題目卡頂出視窗 */
+html.is-keyboard-open .shadow-layout.active .act-row,
+html.is-keyboard-open #step-grammar.active .block-action-parallel-row,
+html.is-keyboard-open .trace-layout.active .trace-act-row {
+  position: relative !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  margin-top: 8px !important;
+  height: 48px !important;
+  z-index: 90 !important;
+}
+html.is-keyboard-open .shadow-layout.active .act-toggle {
+  width: 48px !important;
+  height: 48px !important;
+  flex-basis: 48px !important;
+}
+html.is-keyboard-open .shadow-layout.active,
+html.is-keyboard-open .trace-layout.active,
+html.is-keyboard-open #step-grammar.active {
+  padding-bottom: 12px !important;
+}
