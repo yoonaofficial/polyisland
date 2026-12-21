@@ -25,13 +25,24 @@
         }
 
         function setRecordingVisualState(active) {
-            isRecording = !!active;
-            document.querySelectorAll('.btn-record').forEach(b => b.classList.toggle('recording', !!active));
+            const on = !!active;
+            isRecording = on;
+            document.querySelectorAll('.btn-record').forEach(b => b.classList.toggle('recording', on));
             const mode = currentConfig.mode;
             const rowId = (mode === 'word_shadow') ? 'ans-row-word-shadow' :
                           (mode === 'sentence_chat') ? 'ans-row-chat' : 'ans-row-shadow';
             const row = document.getElementById(rowId);
-            if (row) row.classList.toggle('is-recording', !!active);
+            if (row) row.classList.toggle('is-recording', on);
+            const pageId = (mode === 'word_shadow') ? 'step-quiz-word-shadow' :
+                           (mode === 'sentence_chat') ? 'step-quiz-sentence-chat' : 'step-quiz-shadow';
+            const page = document.getElementById(pageId);
+            const toggleBtn = page ? page.querySelector('.act-toggle') : null;
+            if (toggleBtn) {
+                toggleBtn.classList.toggle('recording', on);
+                toggleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+                const ic = toggleBtn.querySelector('i');
+                if (ic) ic.className = on ? 'fa-solid fa-stop' : 'fa-solid fa-microphone';
+            }
         }
 
         function releaseActiveMicStream() {
@@ -881,8 +892,7 @@
                 const wasRecording = isRecording;
                 isStartingRecording = false;
                 isToggling = false;
-                isRecording = false;
-                document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
+                setRecordingVisualState(false);
                 stopMediaRecording();
                 const activeLbl = getActiveRecognizedLbl();
                 if (wasRecording && !lastRecognizedSpeechText && activeLbl && activeLbl.innerText === "聆聽中，請開始發音...") {

@@ -263,7 +263,7 @@
     <div id="modal-quit-challenge" class="custom-modal">
         <div class="custom-modal-card" style="padding: 26px 20px;">
             <div style="margin-bottom: 14px;">
-                <img loading="lazy" decoding="async" src="images/quit.png" onerror="this.onerror=null; this.src='quit.png';" class="quit-modal-img" alt="Quit Challenge">
+                <img loading="lazy" decoding="async" src="quit.png" onerror="this.style.display='none';" class="quit-modal-img" alt="">
             </div>
             <h3 style="margin: 0 0 16px 0; color: #1e293b; font-size: 1.1rem; font-weight: 800; line-height: 1.5;">
                 終點就在眼前！<br>現在退出進度會歸零，確定離開？
@@ -811,7 +811,7 @@
 
                     <!-- 按鈕列：[切換圖示][比對答案 / 送出答案]；作答後整排換成「下一題」 -->
                     <div class="act-row">
-                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleAnswerMode()" title="改用打字作答"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
+                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleRecording()" title="錄音"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
                         <div class="act-main">
                             <button class="btn-confirm" id="btn-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;"><i class="fa-solid fa-check"></i> 比對答案</button>
                             <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>
@@ -899,7 +899,7 @@
 
                     <!-- 按鈕列：[切換圖示][比對答案 / 送出答案]；作答後整排換成「下一題」 -->
                     <div class="act-row">
-                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleAnswerMode()" title="改用打字作答"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
+                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleRecording()" title="錄音"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
                         <div class="act-main">
                             <button class="btn-confirm" id="btn-chat-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;"><i class="fa-solid fa-check"></i> 比對答案</button>
                             <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>
@@ -1059,7 +1059,7 @@
 
                     <!-- 按鈕列：[切換圖示][比對答案 / 送出答案]；作答後整排換成「下一題」 -->
                     <div class="act-row">
-                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleAnswerMode()" title="改用打字作答"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
+                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleRecording()" title="錄音"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
                         <div class="act-main">
                             <button class="btn-confirm" id="btn-word-shadow-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;"><i class="fa-solid fa-check"></i> 比對答案</button>
                             <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>

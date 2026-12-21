@@ -125,6 +125,7 @@
                     score: box.querySelector('.score-badge'),
                     label: box.querySelector('.rl-label'),
                     ansRow: root.querySelector('.ans-row'),
+                    typingBox: root.querySelector('.answer-typing-box'),
                     wcArea: root.querySelector('.wc-area'),
                     actRow: root.querySelector('.act-row'),
                     card: root.querySelector('.sl-card')
@@ -157,9 +158,8 @@
                 setClass(meta.ansRow, 'is-answered', answered);
                 if (rec) setClass(meta.ansRow, 'is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
             }
-            const typingBox = root.querySelector('.answer-typing-box');
-            if (typingBox && document.body.dataset.answerMode === 'type') {
-                setDisplay(typingBox, answered ? 'none' : 'flex');
+            if (meta.typingBox && document.body.dataset.answerMode === 'type') {
+                setDisplay(meta.typingBox, answered ? 'none' : 'flex');
             }
             setClass(meta.wcArea, 'is-answered', answered);
             setClass(meta.actRow, 'is-answered', answered);
@@ -313,7 +313,15 @@
                                 return;
                             }
                             micStreamActive = stream;
-                            micTrackLive = true;
+                            micTrackLive = !audioTrack.muted && audioTrack.readyState === 'live';
+                            audioTrack.onmute = () => {
+                                micTrackLive = false;
+                                if (isRecording) setMicTroubleState(true);
+                            };
+                            audioTrack.onunmute = () => {
+                                micTrackLive = audioTrack.readyState === 'live';
+                                if (micTrackLive) setMicTroubleState(false);
+                            };
                             audioTrack.onended = () => {
                                 micTrackLive = false;
                                 if (isRecording) {
@@ -339,6 +347,10 @@
                         if (micTrackLive) {
                             setRecordingVisualState(true);
                             if (activeLbl) activeLbl.innerText = "麥克風已啟動，請開始發音...";
+                        } else {
+                            setRecordingVisualState(false);
+                            setMicTroubleState(true);
+                            if (activeLbl) activeLbl.innerText = "麥克風未亮燈（靜音或被佔用），請點重置鍵重試";
                         }
                         recognition.start();
 
@@ -402,9 +414,17 @@
             }
         }, { passive: true, capture: true });
 
+        /* ===== 單一答題區整合：防搶焦點 + VisualViewport 鍵盤避讓 ===== */
+        (function initUnifiedAnswerGuards() {
+            document.addEventListener('pointerdown', (e) => {
+                const micBtn = e.target && e.target.closest && e.target.closest('.btn-record, .act-toggle');
+                if (!micBtn) return;
+                const activeEl = document.activeElement;
+                if (activeEl && activeEl.matches && activeEl.matches('.answer-typing-input')) {
+                    e.preventDefault();
+                }
+            }, { capture: true });
 
-        /* ===== 步驟一：VisualViewport 鍵盤避讓（不改原有版面結構，只疊加 --kb-offset） ===== */
-        (function initViewportKeyboardAvoidance() {
             const vv = window.visualViewport;
             if (!vv) return;
             let rafId = 0;
@@ -425,16 +445,4 @@
             vv.addEventListener('scroll', scheduleUpdate, { passive: true });
             document.addEventListener('focusin', scheduleUpdate, { passive: true });
             document.addEventListener('focusout', () => setTimeout(scheduleUpdate, 120), { passive: true });
-        })();
-
-
-        (function preventDefaultMicFocus() {
-            document.addEventListener('pointerdown', (e) => {
-                const micBtn = e.target && e.target.closest && e.target.closest('.btn-record');
-                if (!micBtn) return;
-                const activeEl = document.activeElement;
-                if (activeEl && activeEl.matches && activeEl.matches('.answer-typing-input')) {
-                    e.preventDefault();
-                }
-            }, { capture: true });
         })();

@@ -2173,3 +2173,7 @@
 .shadow-layout.wc-layout.wc-typed.active .wc-area .result-box {
   bottom: calc(74px + env(safe-area-inset-bottom) + var(--kb-offset, 0px)) !important;
 }
+
+
+/* 單一錄音鍵整合：隱藏輸入框右側重複的紅色大麥克風鍵，保留左下角切換/錄音鍵 */
+.shadow-layout .ans-mic .btn-record { display: none !important; }

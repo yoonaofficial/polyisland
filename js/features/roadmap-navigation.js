@@ -439,6 +439,31 @@
             if (dropdown) dropdown.classList.toggle('show');
         }
 
+
+        function __clearQuizVisualResidue(stepId) {
+            if (!stepId || (!stepId.startsWith('step-quiz-') && stepId !== 'step-grammar')) return;
+            const textMap = {
+                'step-quiz-shadow': ['lbl-target-text', 'lbl-translation', 'lbl-hint'],
+                'step-quiz-word-shadow': ['lbl-word-shadow-target-text', 'lbl-word-shadow-translation', 'lbl-word-shadow-subtext'],
+                'step-quiz-word-choice': ['lbl-word-choice-text', 'lbl-word-choice-sub'],
+                'step-quiz-blocks': ['lbl-block-translation', 'lbl-blocks-instruction-title']
+            };
+            (textMap[stepId] || []).forEach(id => {
+                const el = byId(id);
+                if (el) el.textContent = '';
+            });
+            ['lbl-recognized-text', 'lbl-word-shadow-recognized-text', 'lbl-chat-recognized-text'].forEach(id => {
+                const el = byId(id);
+                if (el) el.textContent = '-';
+            });
+            ['lbl-score', 'lbl-word-shadow-score', 'lbl-chat-score', 'lbl-block-score', 'lbl-word-choice-score'].forEach(id => {
+                const el = byId(id);
+                if (el) el.textContent = '判定結果：--';
+            });
+            document.querySelectorAll('.answer-typing-input').forEach(inp => { inp.value = ''; });
+            document.querySelectorAll('.sl-card.peek-open').forEach(c => c.classList.remove('peek-open'));
+        }
+
         function goToStep(stepId) {
             const targetPage = byId(stepId);
             if (!targetPage) return;
@@ -448,6 +473,7 @@
             if (stepId === 'step-lesson' && ladderSession.active) ladderAbort();   // 中途離開：存檔並結束階梯模式
             if (!stepId.startsWith('step-quiz-') && stepId !== 'step-grammar') clearIdleTimer();
             closeGearDropdowns();
+            if (__activeStepId !== stepId) __clearQuizVisualResidue(stepId);
 
             if (__activeStepId !== stepId) {
                 const previousPage = byId(__activeStepId);
