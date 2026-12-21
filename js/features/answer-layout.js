@@ -487,11 +487,13 @@
                 });
             }
 
-            // 2. 字塊重組：有選字塊或有輸入文字才啟用「檢查答案」
+            // 2. 字塊重組：答題區有放入任一字塊，或打字框有輸入文字，就立刻啟用「檢查答案」
             if (activePage.id === 'step-quiz-blocks') {
+                const zoneAnswer = byId('zone-answer');
+                const hasChipInDom = !!(zoneAnswer && zoneAnswer.querySelector('.block-chip:not(.block-chip-placeholder)'));
+                const hasSelectedIdx = (typeof selectedBlockIndices !== 'undefined' && Array.isArray(selectedBlockIndices) && selectedBlockIndices.length > 0);
                 const blkInp = byId('input-block-typed');
-                const hasBlk = (typeof selectedBlockIndices !== 'undefined' && Array.isArray(selectedBlockIndices) && selectedBlockIndices.length > 0)
-                    || !!(blkInp && blkInp.value.trim());
+                const hasBlk = hasChipInDom || hasSelectedIdx || !!(blkInp && blkInp.value.trim());
                 const chkBtn = byId('btn-check-block');
                 if (chkBtn && !isCurrentQuestionAnswered) {
                     chkBtn.disabled = !hasBlk;
@@ -514,3 +516,24 @@
         document.addEventListener('input', () => {
             if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
         }, { passive: true, capture: true });
+
+
+        /* 字塊重組答題區即時監聽：放入任一字塊立刻解鎖「檢查答案」 */
+        (function initBlockAnswerZoneObserver() {
+            const zoneAnswer = byId('zone-answer');
+            if (!zoneAnswer) return;
+            try {
+                new MutationObserver(() => {
+                    if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
+                }).observe(zoneAnswer, { childList: true, subtree: true });
+            } catch (e) {}
+            zoneAnswer.addEventListener('click', () => {
+                setTimeout(() => { if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState(); }, 0);
+            });
+            const zoneOptions = byId('zone-options');
+            if (zoneOptions) {
+                zoneOptions.addEventListener('click', () => {
+                    setTimeout(() => { if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState(); }, 0);
+                });
+            }
+        })();
