@@ -2322,3 +2322,95 @@ html.is-keyboard-open .trace-layout.active,
 html.is-keyboard-open #step-grammar.active {
   padding-bottom: 12px !important;
 }
+
+
+/* ===== 2026-12-22 按鍵位置統一（第 1 步：只定版位置，不改遊戲機制） ===== */
+/* 1. 聽發音（播放）位置固定於題目卡左上角 */
+.shadow-layout .sl-listen-btn,
+.trace-layout .trace-listen-btn {
+  position: absolute;
+  top: 7px;
+  left: 10px;
+  z-index: 2;
+}
+
+/* 2. 字母臨摹「重寫」放底部最左，與其他關卡「切換鍵」同位置與尺寸 */
+.trace-layout.active .trace-reset-btn {
+  flex: 0 0 var(--level-btn-h, 54px);
+  width: var(--level-btn-h, 54px);
+  height: var(--level-btn-h, 54px);
+  order: 0;
+}
+
+/* 3. 熱身教學卡：跳過熱身在「下一張」上方、顏色同「返回地圖」；下一張對齊其他關卡下一題位置 */
+#step-quiz-ld-card .ld-card-top-actions {
+  display: flex;
+  justify-content: center;
+  margin: 10px 0 6px;
+}
+#step-quiz-ld-card #ld-card-skip {
+  background: #f1f5f9;
+  color: #475569;
+  border: 2px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 6px 14px;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+#step-quiz-ld-card.active .ld-card-actions.act-row {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(468px, calc(100vw - 24px));
+  bottom: calc(12px + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px));
+  z-index: 90;
+  margin: 0;
+  display: flex;
+  gap: 8px;
+  height: var(--level-btn-h, 54px);
+}
+#step-quiz-ld-card .ld-card-prev-btn {
+  flex: 0 0 112px;
+  height: 100%;
+  padding: 0 10px;
+}
+#step-quiz-ld-card .ld-card-next-btn {
+  position: relative !important;
+  flex: 1;
+  height: 100%;
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 14px;
+  background: var(--duo-blue);
+  border-bottom: 4px solid var(--duo-blue-shadow);
+  color: #fff;
+  font-size: 1.05rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+/* 4. 關卡任務「下一步」對齊小試身手底部主按鈕位置；「上一步」「跳過對話」在上方；跳過對話同教學卡跳過熱身色系 */
+#step-grammar .grammar-bottom-actions-container {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(468px, calc(100vw - 24px));
+  bottom: calc(12px + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px));
+  z-index: 90;
+  background: #fff;
+  padding: 6px 0;
+  gap: 8px;
+}
+#step-grammar .grammar-bottom-actions-container .ld-skip-btn {
+  background: #f1f5f9;
+  color: #475569;
+  border: 2px solid #e2e8f0;
+  border-radius: 12px;
+}
+#step-grammar .grammar-next-main-btn {
+  width: 100%;
+  height: var(--level-btn-h, 54px);
+  margin: 0 !important;
+}

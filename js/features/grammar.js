@@ -105,7 +105,7 @@
                         const playBtn = document.createElement('button');
                         playBtn.className = 'btn-example-item-audio';
                         playBtn.title = '播放此例句語音';
-                        playBtn.innerHTML = '<i class="fa-solid fa-volume-high"></i>';
+                        playBtn.innerHTML = '<i class="fa-solid fa-volume"></i>';
                         playBtn.onclick = (e) => { e.stopPropagation(); speakTTS(singleEx, 0.85); };
                         itemDiv.appendChild(textSpan);
                         itemDiv.appendChild(playBtn);
