@@ -2414,3 +2414,379 @@ html.is-keyboard-open #step-grammar.active {
   height: var(--level-btn-h, 54px);
   margin: 0 !important;
 }
+
+
+/* ===== 2026-12-23 v11：白色音量圖示 + 熱身教學卡與關卡任務按鍵位置／高度完全對齊 (54px) ===== */
+.shadow-layout .sl-listen-btn,
+.shadow-layout .sl-listen-btn i,
+.trace-layout .trace-listen-btn,
+.trace-layout .trace-listen-btn i {
+  color: #ffffff !important;
+}
+
+/* 熱身教學卡：跳過熱身在底部主按鍵列正上方、顏色同返回地圖 */
+#step-quiz-ld-card.active .ld-card-top-actions {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(468px, calc(100vw - 24px));
+  bottom: calc(74px + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px));
+  z-index: 89;
+  margin: 0;
+  display: flex;
+  justify-content: center;
+}
+#step-quiz-ld-card #ld-card-skip {
+  background: #ffffff;
+  color: #64748b;
+  border: 2px solid #e2e8f0;
+  box-shadow: 0 3px 0 #e2e8f0;
+  border-radius: 12px;
+  padding: 6px 16px;
+  font-size: 0.85rem;
+  font-weight: 800;
+}
+#step-quiz-ld-card.active .ld-card-actions.act-row {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(468px, calc(100vw - 24px));
+  bottom: calc(12px + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px));
+  z-index: 90;
+  margin: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  height: var(--level-btn-h, 54px);
+}
+#step-quiz-ld-card .ld-card-prev-btn {
+  flex: 0 0 112px;
+  height: var(--level-btn-h, 54px);
+  padding: 0 10px;
+}
+#step-quiz-ld-card .ld-card-next-btn {
+  position: relative !important;
+  flex: 1;
+  height: var(--level-btn-h, 54px);
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 14px;
+  background: var(--duo-blue);
+  border-bottom: 4px solid var(--duo-blue-shadow);
+  color: #ffffff;
+  font-size: 1.05rem;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+/* 關卡任務對話區：上一步、跳過對話在下一步上方（同熱身卡跳過熱身色系）；下一步對齊底部送出答案位置與高度 */
+#step-grammar.active .grammar-bottom-actions-container {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(468px, calc(100vw - 24px));
+  bottom: calc(12px + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px));
+  z-index: 90;
+  background: transparent;
+  padding: 0;
+  gap: 8px;
+  display: flex !important;
+  flex-direction: column !important;
+}
+#step-grammar .grammar-bottom-actions-container .grammar-nav-btns {
+  gap: 8px;
+}
+#step-grammar .grammar-bottom-actions-container .btn-grammar-sub,
+#step-grammar .grammar-bottom-actions-container .ld-skip-btn {
+  background: #ffffff !important;
+  color: #64748b !important;
+  border: 2px solid #e2e8f0 !important;
+  border-bottom: 3px solid #e2e8f0 !important;
+  border-radius: 12px !important;
+  padding: 8px 10px !important;
+  font-size: 0.85rem !important;
+  font-weight: 800 !important;
+}
+#step-grammar .grammar-next-main-btn {
+  width: 100%;
+  height: var(--level-btn-h, 54px) !important;
+  margin: 0 !important;
+}
+
+
+/* ===== 2026-12-23 v12：關卡底部主按鍵高度對齊「閒置過久彈窗」繼續挑戰按鈕 ===== */
+:root {
+  --level-btn-h: 48px;
+}
+
+#modal-idle-timeout .btn-3d-primary {
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: 12px 16px !important;
+  line-height: 1.25;
+}
+
+.shadow-layout .act-row,
+.trace-act-row,
+#step-grammar .block-action-parallel-row,
+.shadow-layout .sl-step-row,
+#step-quiz-ld-card.active .ld-card-actions.act-row,
+#step-word-list.active .ld-list-bar {
+  height: var(--level-btn-h) !important;
+}
+
+.shadow-layout .act-toggle,
+.trace-reset-btn,
+.ld-cards-btn,
+.ld-start-btn,
+#step-quiz-ld-card .ld-card-prev-btn,
+#step-quiz-ld-card .ld-card-next-btn,
+#step-grammar #btn-check-grammar,
+#step-grammar #btn-grammar-action,
+#step-grammar.active #box-grammar-result .btn-confirm,
+#step-grammar .grammar-next-main-btn,
+.shadow-layout .act-main .btn-confirm,
+.shadow-layout .act-main .answer-submit-btn,
+.shadow-layout .act-next .btn-nav-next,
+.shadow-layout .act-next .btn-finish-challenge,
+.trace-act-main .btn-confirm,
+.trace-act-main .trace-next-btn,
+.trace-act-main .trace-finish-btn {
+  height: var(--level-btn-h) !important;
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+}
+
+html.is-keyboard-open .shadow-layout.active .act-row,
+html.is-keyboard-open #step-grammar.active .block-action-parallel-row,
+html.is-keyboard-open .trace-layout.active .trace-act-row {
+  height: var(--level-btn-h) !important;
+}
+html.is-keyboard-open .shadow-layout.active .act-toggle {
+  width: var(--level-btn-h) !important;
+  height: var(--level-btn-h) !important;
+  flex-basis: var(--level-btn-h) !important;
+}
+
+
+/* ===== 2026-12-23 v13：全關卡畫面鎖定在裝置視窗內不滑動 + 字母臨摹緊湊適配 ===== */
+#learning-content-view:has(.step-page.active:not(#step-lesson):not(#step-level):not(#step-welcome):not(#step-word-list)) {
+  overflow: hidden !important;
+}
+
+.shadow-layout.active,
+.trace-layout.active,
+#step-grammar.active {
+  height: 100% !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+/* 字母臨摹（#step-quiz-trace）：緊湊間距，確保在 iPhone X (375x812) 完整顯示不需滑動 */
+.trace-layout.active .challenge-top-bar {
+  margin-bottom: 4px !important;
+}
+.trace-layout.active .trace-card {
+  padding-top: 64px !important;
+  padding-bottom: 8px !important;
+  margin-bottom: 6px !important;
+}
+.trace-layout.active .trace-char-title {
+  top: 32px !important;
+}
+.trace-layout.active .trace-stroke-dots {
+  margin: 2px 0 !important;
+  min-height: 10px !important;
+}
+.trace-layout.active .trace-box-wrapper {
+  margin: 2px auto 0 !important;
+}
+.trace-layout.active .trace-result-box {
+  min-height: 44px !important;
+  height: 44px !important;
+  bottom: calc(64px + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px)) !important;
+}
+.trace-layout.active .trace-act-row {
+  bottom: calc(10px + env(safe-area-inset-bottom) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px)) !important;
+}
+
+
+/* ===== 2026-12-23 v14：關卡任務框緊湊字大 + 鍵盤開闔維持題目卡/答題區高度防遮擋 ===== */
+
+/* 1. 關卡任務框：縮小上下留白、放大字體 */
+#step-grammar .grammar-dialog-box {
+  padding: 6px 12px !important;
+  font-size: 1.16rem !important;
+  line-height: 1.55 !important;
+  height: clamp(132px, 25dvh, 188px) !important;
+  max-height: 188px !important;
+  margin-bottom: 8px !important;
+}
+
+/* 4. 鍵盤彈出時：維持題目卡與答題區高度不變，並確保底部功能鍵不重疊遮擋 */
+html.is-keyboard-open .shadow-layout.active .sl-card,
+html.is-keyboard-open .shadow-layout.active .sl-card * {
+  /* 保持題目卡既有高度與字級不被壓縮 */
+}
+html.is-keyboard-open .shadow-layout.active .sl-card {
+  padding: 42px 14px 8px 14px !important;
+  margin-bottom: 8px !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target {
+  height: 72px !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target.sl-word {
+  height: 64px !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target .target-text {
+  font-size: 1.55rem !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target.sl-word .target-text {
+  font-size: 2.7rem !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-sub {
+  height: 30px !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-trans {
+  height: 54px !important;
+  margin-top: 6px !important;
+  padding-top: 6px !important;
+}
+html.is-keyboard-open .shadow-layout.active .ans-row {
+  height: 76px !important;
+  margin-top: 0 !important;
+}
+html.is-keyboard-open .shadow-layout.active .ans-row .answer-typing-input {
+  height: 100% !important;
+  font-size: 1.2rem !important;
+}
+html.is-keyboard-open .shadow-layout.active .act-row,
+html.is-keyboard-open #step-grammar.active .block-action-parallel-row,
+html.is-keyboard-open .trace-layout.active .trace-act-row {
+  position: relative !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  margin-top: 10px !important;
+  height: var(--level-btn-h, 48px) !important;
+  z-index: 95 !important;
+}
+html.is-keyboard-open .shadow-layout.active .act-toggle {
+  width: var(--level-btn-h, 48px) !important;
+  height: var(--level-btn-h, 48px) !important;
+  flex-basis: var(--level-btn-h, 48px) !important;
+}
+
+
+/* ===== 2026-12-23 v15：統一所有關卡題目框尺寸對齊對話挑戰 + 移除虛線 + 淡化中文 + 鍵盤彈出固定頂部防滑出 ===== */
+
+/* 1. 題目框統一尺寸：對齊對話挑戰 .chat-card（padding: 34px 10px 8px 10px + 兩格 74px + gap 8px => 總高約 198px） */
+.shadow-layout .sl-card,
+.trace-layout .trace-card,
+#step-quiz-ld-card .sl-card,
+.blk-layout .sl-card,
+.wc-layout .sl-card {
+  min-height: 198px !important;
+  box-sizing: border-box !important;
+  justify-content: center !important;
+}
+
+/* 2. 移除題目與中文、提示中間那條虛線 */
+.shadow-layout .sl-slot-trans {
+  border-top: none !important;
+}
+
+/* 3. 中文顏色再更淡一些（原 #475569 / #4b5563 調淡為 #94a3b8） */
+.shadow-layout .sl-slot-trans .translation-text,
+.shadow-layout .sl-slot-trans.sl-word .translation-text {
+  color: #94a3b8 !important;
+}
+
+/* 4. 鍵盤彈出時：固定頂部畫面不滑出裝置、題目框與答題框維持固定尺寸，功能鍵緊貼答題區下方不遮擋也不滑出畫面 */
+html.is-keyboard-open,
+html.is-keyboard-open body {
+  overflow: hidden !important;
+  height: 100dvh !important;
+}
+html.is-keyboard-open .shadowing-card {
+  height: 100dvh !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+}
+html.is-keyboard-open .shadow-layout.active,
+html.is-keyboard-open .trace-layout.active,
+html.is-keyboard-open #step-grammar.active {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+  padding-bottom: 8px !important;
+}
+html.is-keyboard-open .shadow-layout.active .challenge-top-bar,
+html.is-keyboard-open .trace-layout.active .challenge-top-bar,
+html.is-keyboard-open #step-grammar.active .top-nav {
+  flex-shrink: 0 !important;
+  position: relative !important;
+  top: 0 !important;
+  z-index: 20 !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-card {
+  flex-shrink: 0 !important;
+  min-height: 198px !important;
+  padding: 34px 10px 8px 10px !important;
+  margin-bottom: 6px !important;
+}
+html.is-keyboard-open .shadow-layout.active .ans-row {
+  flex-shrink: 0 !important;
+  height: 76px !important;
+  margin-top: 0 !important;
+}
+html.is-keyboard-open .shadow-layout.active .act-row,
+html.is-keyboard-open #step-grammar.active .block-action-parallel-row,
+html.is-keyboard-open .trace-layout.active .trace-act-row {
+  flex-shrink: 0 !important;
+  position: relative !important;
+  left: auto !important;
+  right: auto !important;
+  bottom: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  margin-top: 8px !important;
+  height: var(--level-btn-h, 48px) !important;
+  z-index: 95 !important;
+}
+
+
+/* ===== 2026-12-23 v16：多鄰國風格層級調整 — 中文提示明顯弱化（不與題目搶眼）＋ 題目字重字級強化 ===== */
+.shadow-layout .sl-slot-target .target-text {
+  color: #1f2937 !important;
+  font-weight: 800 !important;
+}
+.shadow-layout .sl-slot-target.sl-word .target-text {
+  color: #1f2937 !important;
+  font-weight: 900 !important;
+}
+
+/* 中文翻譯／提示：降到明顯的輔助層級（小一號、較輕字重、淺灰低對比） */
+.shadow-layout .sl-slot-trans .translation-text,
+.shadow-layout .sl-slot-trans.sl-word .translation-text {
+  color: #b0b8c4 !important;
+  font-size: 0.92rem !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em !important;
+  margin-top: 2px !important;
+}
+.shadow-layout .sl-slot-trans .hint-text {
+  font-size: 0.85rem !important;
+  font-weight: 600 !important;
+  color: #94a3b8 !important;
+  background: #f1f5f9 !important;
+  border: 1px solid #e2e8f0 !important;
+  padding: 3px 10px !important;
+}

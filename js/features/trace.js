@@ -6,7 +6,8 @@
 /* ================= 字母臨摹 Canvas 控制與筆劃評判 ================= */
         function initTraceCanvas(curItem) {
             const container = byId('trace-canvas-container');
-            const size = Math.min(320, window.innerWidth - 64);
+            const availH = Math.max(190, Math.min(window.innerHeight - 360, 320));
+            const size = Math.max(190, Math.min(320, window.innerWidth - 64, availH));
             container.innerHTML = `
                 <canvas id="trace-bg-canvas" width="${size}" height="${size}" style="position:absolute; top:0; left:0; pointer-events:none;"></canvas>
                 <canvas id="trace-guide-canvas" width="${size}" height="${size}" style="position:absolute; top:0; left:0; pointer-events:none;"></canvas>
