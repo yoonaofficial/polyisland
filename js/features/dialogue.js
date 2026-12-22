@@ -223,6 +223,33 @@
             if (recordBtn) recordBtn.disabled = false;
             if (playAudioBtn) playAudioBtn.style.display = (activeChallengeType === 'timed') ? 'none' : 'flex';
 
+
+        function syncDialoguePlayerAvatars() {
+            const defaultAvatar = 'images/avatar.png';
+            const photo = (typeof currentUser !== 'undefined' && currentUser && currentUser.photoURL)
+                ? String(currentUser.photoURL)
+                : defaultAvatar;
+            const imgA = document.querySelector('#avatar-chat-a img');
+            const imgB = document.querySelector('#avatar-chat-b img');
+            const applyImg = (img, src) => {
+                if (!img) return;
+                img.referrerPolicy = 'no-referrer';
+                img.onerror = function () {
+                    this.onerror = null;
+                    this.src = defaultAvatar;
+                };
+                if (img.getAttribute('src') !== src) img.src = src;
+            };
+            if (chatRole === 'A') {
+                applyImg(imgA, photo);
+                applyImg(imgB, defaultAvatar);
+            } else {
+                applyImg(imgA, defaultAvatar);
+                applyImg(imgB, photo);
+            }
+        }
+
+            syncDialoguePlayerAvatars();
             if (chatRole === 'A') {
                 if (avatarA) avatarA.style.display = 'flex';
                 if (avatarB) avatarB.style.display = 'none';

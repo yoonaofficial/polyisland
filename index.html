@@ -519,7 +519,7 @@
                 <i class="fa-solid fa-star settlement-star" id="settlement-star-3"></i>
             </div>
 
-            <div class="settlement-stat-card">
+            <div class="settlement-stat-card settlement-compact-card">
                 <div class="settlement-stat-row" style="display: none;">
                     <span><i class="fa-solid fa-bullseye" style="color: var(--duo-green);"></i> 本次得分</span>
                     <span class="settlement-stat-val" id="lbl-settlement-score" style="color: var(--duo-green);">100 分</span>
@@ -552,7 +552,7 @@
                 <button id="btn-settlement-heart-help" class="btn-3d btn-3d-secondary" onclick="openHeartHelpModal()" style="display: none; width: 100%; padding: 12px; margin-top: 10px;"><i class="fa-solid fa-heart" style="color:#ef4444;"></i> 向朋友求助愛心</button>
             </div>
 
-            <button class="btn-3d btn-3d-primary" onclick="closeSettlementAndReturn()" style="width: 100%; padding: 13px; font-size: 1.05rem;">
+            <button class="btn-3d btn-3d-primary settlement-primary-btn" onclick="closeSettlementAndReturn()" style="width: 100%; font-size: 1.05rem;">
                 <i class="fa-solid fa-arrow-right"></i> 繼續前進
             </button>
         </div>
@@ -849,7 +849,7 @@
                             <div class="chat-slot">
                                 <div class="chat-bubble-row bubble-row-left" id="row-chat-bubble-a">
                                     <div class="chat-bubble-avatar" id="avatar-chat-a" style="display: none;">
-                                        <img loading="lazy" decoding="async" src="images/avatar.png" onerror="this.onerror=null; this.src='https://api.dicebear.com/7.x/bottts/svg?seed=Yoona';" alt="User">
+                                        <img loading="lazy" decoding="async" src="images/avatar.png" referrerpolicy="no-referrer" onerror="this.onerror=null; this.src='images/avatar.png';" alt="User">
                                     </div>
                                     <div class="chat-msg-bubble bubble-a" id="bubble-chat-a" onclick="handleBubbleAClick()">
                                         <span id="lbl-chat-bubble-a-text">...</span>
@@ -868,7 +868,7 @@
                                         </button>
                                     </div>
                                     <div class="chat-bubble-avatar" id="avatar-chat-b">
-                                        <img loading="lazy" decoding="async" src="images/avatar.png" onerror="this.onerror=null; this.src='https://api.dicebear.com/7.x/bottts/svg?seed=Yoona';" alt="Partner">
+                                        <img loading="lazy" decoding="async" src="images/avatar.png" referrerpolicy="no-referrer" onerror="this.onerror=null; this.src='images/avatar.png';" alt="Partner">
                                     </div>
                                 </div>
                             </div>

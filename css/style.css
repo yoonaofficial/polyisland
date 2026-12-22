@@ -2790,3 +2790,40 @@ html.is-keyboard-open .trace-layout.active .trace-act-row {
   border: 1px solid #e2e8f0 !important;
   padding: 3px 10px !important;
 }
+
+
+/* ===== 2026-12-23 v17：最終視覺 Token 凍結 + 結算精簡 + 地圖圖示副標／去熟練環 ===== */
+:root {
+  --poly-btn-h: 48px;
+  --poly-radius-btn: 14px;
+  --poly-primary: #58cc02;
+  --poly-primary-shadow: #46a302;
+  --poly-text-muted: #b0b8c4;
+  --poly-safe-bottom: env(safe-area-inset-bottom);
+}
+
+.ld-ring {
+  display: none !important;
+}
+
+.candy-node-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  height: 22px;
+  padding: 0 8px;
+  font-size: 0.78rem;
+}
+
+#modal-challenge-settlement .settlement-compact-card {
+  padding: 10px 12px;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+#modal-challenge-settlement .settlement-primary-btn {
+  min-height: var(--poly-btn-h);
+  border-radius: var(--poly-radius-btn);
+  padding: 12px 16px;
+}

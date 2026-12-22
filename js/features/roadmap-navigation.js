@@ -320,16 +320,7 @@
                 if (!passType && isCompleted) passType = 'practice';
 
                 const nodePassClass = passType ? `pass-${passType}` : '';
-                let ringHtml = '';
-                if (LADDER_MODES.includes(task.mode) && window.currentUserData && window.currentUserData.lessonSummary) {
-                    const sm = window.currentUserData.lessonSummary[ladderLessonKey(task.lesson, task.mode, unitId)];
-                    if (sm && sm.n > 0) {
-                        const pg = Math.round(((sm.m || 0) + (sm.c3 || 0)) / sm.n * 100);
-                        const pg2 = Math.min(100, pg + Math.round((sm.c2 || 0) / sm.n * 100));
-                        const pg3 = Math.min(100, pg2 + Math.round((sm.c1 || 0) / sm.n * 100));
-                        ringHtml = `<span class="ld-ring" style="--ld-g:${pg}%; --ld-g2:${pg2}%; --ld-g3:${pg3}%;"></span>`;
-                    }
-                }
+                const ringHtml = '';
                 let starsHtml = '';
                 if (passType && passStars > 0) {
                     starsHtml = `<span class="candy-node-stars">${[1, 2, 3].map(n => `<i class="fa-solid fa-star ${n <= passStars ? 'on' : 'off'}"></i>`).join('')}</span>`;
@@ -337,11 +328,23 @@
                     starsHtml = '<span class="candy-node-stars"><i class="fa-solid fa-check"></i></span>';
                 }
 
+                const modeIconMap = {
+                    grammar: 'fa-book-open-reader',
+                    trace: 'fa-pen-nib',
+                    word_shadow: 'fa-microphone-lines',
+                    word_choice: 'fa-list-check',
+                    shadow: 'fa-headphones',
+                    blocks: 'fa-cubes-stacked',
+                    sentence_chat: 'fa-comments'
+                };
+                const modeIconClass = modeIconMap[task.mode] || 'fa-star';
+                const googlePhoto = (typeof currentUser !== 'undefined' && currentUser && currentUser.photoURL) ? String(currentUser.photoURL).replace(/"/g, '&quot;') : '';
+                const avatarSrc = googlePhoto || 'images/avatar.png';
                 const row = document.createElement('div');
                 row.className = `roadmap-node-row ${offsets[idx % offsets.length]}`;
                 row.innerHTML = `
                     <div style="position: relative; display: flex; flex-direction: column; align-items: center;">
-                        ${isCurrent ? '<img loading="lazy" decoding="async" src="images/avatar.png" onerror="this.onerror=null; this.src=\'https://api.dicebear.com/7.x/bottts/svg?seed=Yoona\';" class="node-avatar-badge" alt="Player">' : ''}
+                        ${isCurrent ? `<img loading="lazy" decoding="async" src="${avatarSrc}" referrerpolicy="no-referrer" onerror="this.onerror=null; this.src='images/avatar.png';" class="node-avatar-badge" alt="Player">` : ''}
                         ${ringHtml}
                         <button class="candy-node-btn ${nodePassClass} ${isCompleted ? 'completed' : ''} ${isCurrent ? 'current' : ''}"
                                 data-mode="${task.mode}"
@@ -349,7 +352,7 @@
                             <span class="candy-node-num">${idx + 1}</span>
                         </button>
                         ${starsHtml}
-                        <span class="candy-node-label">${task.label}</span>
+                        <span class="candy-node-label" title="${task.label}" aria-label="${task.label}"><i class="fa-solid ${modeIconClass}"></i></span>
                     </div>`;
                 const button = row.querySelector('.candy-node-btn');
                 __roadmapButtons.push(button);
