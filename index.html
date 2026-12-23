@@ -536,7 +536,8 @@
                     <span><i class="fa-solid fa-circle-dollar-to-slot" style="color: var(--duo-gold);"></i> 獲得金幣</span>
                     <span class="settlement-stat-val" id="lbl-settlement-coins" style="color: var(--duo-gold);">+0</span>
                 </div>
-                <div class="settlement-stat-row" style="border-top: 1px dashed #e2e8f0; padding-top: 6px;">
+                <button type="button" class="settlement-detail-toggle" onclick="var el=document.getElementById('settlement-secondary-stats');if(el){var open=el.style.display!=='none';el.style.display=open?'none':'flex';this.textContent=open?'查看時間與紀錄':'收合時間與紀錄';}">查看時間與紀錄</button>
+<div id="settlement-secondary-stats" style="display:none; flex-direction:column; gap:6px;"><div class="settlement-stat-row" style="border-top: 1px dashed #e2e8f0; padding-top: 6px;">
                     <span><i class="fa-solid fa-stopwatch" style="color: var(--duo-blue);"></i> 通關時間</span>
                     <span class="settlement-stat-val" id="lbl-settlement-time">0 分 45 秒</span>
                 </div>
@@ -547,7 +548,7 @@
                 <div class="settlement-stat-row" style="border-top: 1px dashed #e2e8f0; padding-top: 6px;">
                     <span><i class="fa-solid fa-crown" style="color: #a855f7;"></i> 全站最快</span>
                     <span class="settlement-stat-val" id="lbl-settlement-global-best" style="color: #a855f7; text-align: right;">--</span>
-                </div>
+                </div></div>
                 <div id="ld-settle-extra" class="ld-settle-extra" style="display: none;"></div>
                 <button id="btn-settlement-heart-help" class="btn-3d btn-3d-secondary" onclick="openHeartHelpModal()" style="display: none; width: 100%; padding: 12px; margin-top: 10px;"><i class="fa-solid fa-heart" style="color:#ef4444;"></i> 向朋友求助愛心</button>
             </div>
@@ -592,7 +593,7 @@
                         <div class="front-word kr" id="flashcard-front-word">單字</div>
                         <div class="front-pron-row">
                             <span class="front-pron" id="flashcard-front-pron">[-]</span>
-                            <button class="mini-play" onclick="playFlashcardAudio(event)" aria-label="播放發音"><i class="fa-solid fa-volume-high"></i></button>
+                            <button class="mini-play" onclick="playFlashcardAudio(event)" aria-label="播放發音"><i class="fa-solid fa-volume"></i></button>
                         </div>
                     </div>
                     <div class="card-bottom-spacer"></div>

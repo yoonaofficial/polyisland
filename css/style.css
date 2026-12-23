@@ -2827,3 +2827,114 @@ html.is-keyboard-open .trace-layout.active .trace-act-row {
   border-radius: var(--poly-radius-btn);
   padding: 12px 16px;
 }
+
+
+/* ===== 2026-12-23 v18：結算視窗精簡收斂 + 全關卡／熱身／單字卡語音播放鍵圖示與顏色統一（排除對話氣泡播放鍵） ===== */
+.shadow-layout .sl-listen-btn,
+.trace-layout .trace-listen-btn,
+#stage-vocab-flashcard .mini-play {
+  background: var(--duo-blue, #1cb0f6) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 0 var(--duo-blue-shadow, #1899d6) !important;
+}
+.shadow-layout .sl-listen-btn i,
+.trace-layout .trace-listen-btn i,
+#stage-vocab-flashcard .mini-play i,
+#step-grammar .btn-example-item-audio i {
+  color: #ffffff !important;
+}
+#step-grammar .btn-example-item-audio {
+  background: var(--duo-blue, #1cb0f6) !important;
+  color: #ffffff !important;
+}
+
+/* 對話挑戰氣泡內播放鍵維持原樣 */
+#step-quiz-sentence-chat .chat-bubble-play-btn {
+  background: #1e293b;
+  color: #ffffff;
+}
+
+/* 結算視窗精簡：首屏聚焦星等與答題率，次要時間與紀錄可折疊 */
+#modal-challenge-settlement .settlement-detail-toggle {
+  margin-top: 4px;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1.5px solid #e2e8f0;
+  border-radius: 10px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  width: 100%;
+}
+
+
+/* ===== 2026-12-23 v19：回饋框定位與覆寫收斂（恢復關卡答題回饋框＋統一格式，不動 trace.js 筆跡邏輯） ===== */
+:root {
+  --poly-feedback-bottom: calc(calc(var(--poly-btn-h, 48px) + 26px) + env(safe-area-inset-bottom, 0px) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px));
+  --poly-feedback-min-h: 64px;
+}
+
+/* 1. 作答前不佔位、不留空白（覆寫先前 v6/v18 等對 .result-box 的隱藏殘留） */
+.shadow-layout .ans-row > .result-box.is-empty,
+.shadow-layout.active .result-box.is-empty,
+.wc-layout.wc-typed.active .wc-area .result-box.is-empty,
+.trace-layout.active .trace-result-box.is-empty,
+#step-grammar.active #box-grammar-result[style*="display: none"] {
+  display: none !important;
+  visibility: hidden !important;
+}
+
+/* 2. 恢復並統一各關卡答題後回饋框格式與底部固定定位（主按鍵列正上方） */
+.shadow-layout.active .ans-row.is-answered > .result-box,
+.shadow-layout.wc-layout.wc-typed.active .wc-area.is-answered .result-box,
+.trace-layout.active .trace-result-box:not(.is-empty),
+#step-grammar.active #box-grammar-result:not([style*="display: none"]) {
+  position: fixed !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: var(--poly-feedback-bottom) !important;
+  transform: translateX(-50%) !important;
+  width: min(468px, calc(100vw - 24px)) !important;
+  min-height: var(--poly-feedback-min-h) !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 10px 14px !important;
+  box-sizing: border-box !important;
+  background: #f8fafc !important;
+  border: 2px solid #e2e8f0 !important;
+  border-radius: var(--poly-radius-btn, 14px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  z-index: 92 !important;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08) !important;
+}
+
+/* 3. 回饋框內文字格式統一：只呈現判定/鼓勵狀態，不塞原句或辨識明細 */
+.shadow-layout.active .result-box > div:first-child:not(.score-badge),
+.shadow-layout.active .result-box .rl-label {
+  display: none !important;
+}
+
+.shadow-layout.active .result-box .score-badge,
+.trace-layout.active .trace-result-box .score-badge,
+#step-grammar.active #lbl-grammar-result-text {
+  display: block !important;
+  margin: 0 !important;
+  font-size: 1rem !important;
+  font-weight: 900 !important;
+  line-height: 1.4 !important;
+  text-align: center !important;
+}
+
+/* 4. 鍵盤開啟時維持同一套 bottom 避讓，避免蓋住題目卡、答題區與底部主按鍵 */
+html.is-keyboard-open .shadow-layout.active .ans-row.is-answered > .result-box,
+html.is-keyboard-open .shadow-layout.wc-layout.wc-typed.active .wc-area.is-answered .result-box,
+html.is-keyboard-open .trace-layout.active .trace-result-box:not(.is-empty),
+html.is-keyboard-open #step-grammar.active #box-grammar-result:not([style*="display: none"]) {
+  bottom: var(--poly-feedback-bottom) !important;
+}
