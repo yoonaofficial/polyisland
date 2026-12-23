@@ -84,14 +84,17 @@
             if (row) row.classList.toggle('is-recording', on);
         }
 
-        function releaseActiveMicStream() {
+        function releaseActiveMicStream(opts) {
+            // opts.keepLiveFlag: 僅釋放診斷用 stream、把麥克風讓給 SpeechRecognition 時使用
+            const keepLive = !!(opts && opts.keepLiveFlag);
             if (!micStreamActive) {
-                micTrackLive = false;
+                if (!keepLive) micTrackLive = false;
                 return;
             }
             try {
                 micStreamActive.getTracks().forEach(track => {
                     try {
+                        // 必須先清事件，否則 track.stop() 觸發 onended 會把剛啟動的辨識又停掉
                         track.onended = null;
                         track.onmute = null;
                         track.onunmute = null;
@@ -101,7 +104,7 @@
                 });
             } catch (e) {}
             micStreamActive = null;
-            micTrackLive = false;
+            if (!keepLive) micTrackLive = false;
         }
 
         function hideRecordingControls() {
@@ -537,6 +540,8 @@
             if (typeof ladderStopFluencyOnSubmit === 'function') ladderStopFluencyOnSubmit();
             if (!lastRecognizedSpeechText) return alert("尚未取得辨識結果，請重新錄音！");
 
+            // 比對答案後必須停止辨識並釋放麥克風，否則下一題常出現「按鈕在跳、卻收不到聲音」
+            stopSpeechRecognition();
             hideRecordingControls();
 
             // 若處於入門或挑戰模式，點擊比對答案後隱藏提示
@@ -972,10 +977,20 @@
                 setRecordingVisualState(false);
                 stopMediaRecording();
                 const activeLbl = getActiveRecognizedLbl();
-                if (wasRecording && !lastRecognizedSpeechText && activeLbl && activeLbl.innerText === "聆聽中，請開始發音...") {
+                if (wasRecording && !lastRecognizedSpeechText && activeLbl && (
+                    activeLbl.innerText === "聆聽中，請開始發音..." ||
+                    activeLbl.innerText.indexOf("請開始發音") >= 0 ||
+                    activeLbl.innerText.indexOf("辨識中") >= 0
+                )) {
                     activeLbl.innerText = "未辨識到內容，請再錄音一次";
                 }
             };
+
+            // 關鍵：getUserMedia 診斷 stream 與 SpeechRecognition 同時佔用麥克風時，
+            // 第一題通常正常，從第二題起常變成「按鈕在錄音、網址列麥克風有亮、但收不到聲音」。
+            // 權限與 live 已在 toggleRecording 確認過，此處釋放 stream，把麥克風專供辨識引擎使用。
+            releaseActiveMicStream({ keepLiveFlag: true });
+            if (!micTrackLive) micTrackLive = true;
 
             return true;
         }
