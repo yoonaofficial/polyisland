@@ -2829,9 +2829,32 @@ html.is-keyboard-open .trace-layout.active .trace-act-row {
 }
 
 
-/* ===== 2026-12-23 v20：鍵盤彈出全關卡統一純淨版面（對齊截圖）+ 字塊重組切鍵盤不保留字塊區 ===== */
+/* ===== 2026-12-23 v21：精準修復（恢復喇叭 fa-volume-high 白字 + 恢復左下切換鍵 + 恢復回饋框 + 鍵盤開啟純淨版面） ===== */
 
-/* 字塊重組切到鍵盤模式時，完全不保留原字塊選擇區高度與殘留 */
+/* 1. 播放圖示強制白色（對話挑戰氣泡內深色圓鈕不動） */
+.shadow-layout .sl-listen-btn,
+.shadow-layout .sl-listen-btn i,
+.trace-layout .trace-listen-btn,
+.trace-layout .trace-listen-btn i,
+#stage-vocab-flashcard .mini-play,
+#stage-vocab-flashcard .mini-play i,
+#step-grammar .btn-example-item-audio,
+#step-grammar .btn-example-item-audio i {
+  background: var(--duo-blue, #1cb0f6) !important;
+  color: #ffffff !important;
+}
+
+/* 2. 左下切換鍵盤／語音／字塊按鈕：未送出前強制保持顯示 */
+.shadow-layout.active .act-row:not(.is-answered) .act-toggle,
+#step-grammar.active .block-action-parallel-row #btn-grammar-mode-toggle,
+#step-quiz-blocks.active .act-row:not(.is-answered) #btn-block-mode-toggle {
+  display: inline-flex !important;
+  visibility: visible !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+/* 3. 字塊重組切到鍵盤模式時，不保留原字塊選擇區 */
 #step-quiz-blocks.active .blk-stage:has(#area-block-type-mode[style*="block"]),
 #step-quiz-blocks.active .blk-stage.compact {
   height: 76px !important;
@@ -2851,7 +2874,51 @@ html.is-keyboard-open .trace-layout.active .trace-act-row {
   box-sizing: border-box !important;
 }
 
-/* 鍵盤彈出時：所有關卡統一與截圖相同（頂部不超出、只留題目卡＋輸入框＋貼近下方網址處的功能鍵） */
+/* 4. 回饋框恢復與統一（作答前不佔位，送出後固定在主按鍵列上方） */
+:root {
+  --poly-feedback-bottom: calc(calc(var(--poly-btn-h, 48px) + 26px) + env(safe-area-inset-bottom, 0px) + var(--kb-offset, 0px) + var(--kb-toolbar-pad, 0px));
+}
+.shadow-layout .ans-row > .result-box.is-empty,
+.shadow-layout.active .result-box.is-empty,
+.wc-layout.wc-typed.active .wc-area .result-box.is-empty,
+.trace-layout.active .trace-result-box.is-empty,
+#step-grammar.active #box-grammar-result[style*="display: none"] {
+  display: none !important;
+  visibility: hidden !important;
+}
+.shadow-layout.active .ans-row.is-answered > .result-box,
+.shadow-layout.wc-layout.wc-typed.active .wc-area.is-answered .result-box,
+.trace-layout.active .trace-result-box:not(.is-empty),
+#step-grammar.active #box-grammar-result:not([style*="display: none"]) {
+  position: fixed !important;
+  left: 50% !important;
+  right: auto !important;
+  top: auto !important;
+  bottom: var(--poly-feedback-bottom) !important;
+  transform: translateX(-50%) !important;
+  width: min(468px, calc(100vw - 24px)) !important;
+  min-height: 64px !important;
+  height: auto !important;
+  margin: 0 !important;
+  padding: 10px 14px !important;
+  box-sizing: border-box !important;
+  background: #f8fafc !important;
+  border: 2px solid #e2e8f0 !important;
+  border-radius: var(--poly-radius-btn, 14px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  z-index: 92 !important;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.08) !important;
+}
+.shadow-layout.active .result-box > div:first-child:not(.score-badge),
+.shadow-layout.active .result-box .rl-label {
+  display: none !important;
+}
+
+/* 5. 鍵盤彈出時：頂部不超出、只留題目卡＋輸入框＋貼近下方網址處的功能鍵 */
 html.is-keyboard-open .shadow-layout.active,
 html.is-keyboard-open .trace-layout.active,
 html.is-keyboard-open #step-grammar.active {
@@ -2864,7 +2931,6 @@ html.is-keyboard-open #step-grammar.active {
   padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px)) !important;
   box-sizing: border-box !important;
 }
-
 html.is-keyboard-open .shadow-layout.active .challenge-top-bar,
 html.is-keyboard-open .trace-layout.active .challenge-top-bar,
 html.is-keyboard-open #step-grammar.active .top-nav {
@@ -2873,14 +2939,12 @@ html.is-keyboard-open #step-grammar.active .top-nav {
   top: 0 !important;
   margin-bottom: 6px !important;
 }
-
 html.is-keyboard-open .shadow-layout.active .sl-card {
   flex-shrink: 0 !important;
   min-height: 198px !important;
   margin-bottom: 8px !important;
   box-sizing: border-box !important;
 }
-
 html.is-keyboard-open .shadow-layout.active .ans-row,
 html.is-keyboard-open #step-quiz-blocks.active .blk-stage {
   flex-shrink: 0 !important;
@@ -2888,7 +2952,6 @@ html.is-keyboard-open #step-quiz-blocks.active .blk-stage {
   min-height: 76px !important;
   margin-top: 0 !important;
 }
-
 html.is-keyboard-open .shadow-layout.active .act-row,
 html.is-keyboard-open #step-grammar.active .block-action-parallel-row {
   flex-shrink: 0 !important;

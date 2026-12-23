@@ -536,8 +536,7 @@
                     <span><i class="fa-solid fa-circle-dollar-to-slot" style="color: var(--duo-gold);"></i> 獲得金幣</span>
                     <span class="settlement-stat-val" id="lbl-settlement-coins" style="color: var(--duo-gold);">+0</span>
                 </div>
-                <button type="button" class="settlement-detail-toggle" onclick="var el=document.getElementById('settlement-secondary-stats');if(el){var open=el.style.display!=='none';el.style.display=open?'none':'flex';this.textContent=open?'查看時間與紀錄':'收合時間與紀錄';}">查看時間與紀錄</button>
-<div id="settlement-secondary-stats" style="display:none; flex-direction:column; gap:6px;"><div class="settlement-stat-row" style="border-top: 1px dashed #e2e8f0; padding-top: 6px;">
+                <div class="settlement-stat-row" style="border-top: 1px dashed #e2e8f0; padding-top: 6px;">
                     <span><i class="fa-solid fa-stopwatch" style="color: var(--duo-blue);"></i> 通關時間</span>
                     <span class="settlement-stat-val" id="lbl-settlement-time">0 分 45 秒</span>
                 </div>
@@ -548,7 +547,7 @@
                 <div class="settlement-stat-row" style="border-top: 1px dashed #e2e8f0; padding-top: 6px;">
                     <span><i class="fa-solid fa-crown" style="color: #a855f7;"></i> 全站最快</span>
                     <span class="settlement-stat-val" id="lbl-settlement-global-best" style="color: #a855f7; text-align: right;">--</span>
-                </div></div>
+                </div>
                 <div id="ld-settle-extra" class="ld-settle-extra" style="display: none;"></div>
                 <button id="btn-settlement-heart-help" class="btn-3d btn-3d-secondary" onclick="openHeartHelpModal()" style="display: none; width: 100%; padding: 12px; margin-top: 10px;"><i class="fa-solid fa-heart" style="color:#ef4444;"></i> 向朋友求助愛心</button>
             </div>
@@ -593,7 +592,7 @@
                         <div class="front-word kr" id="flashcard-front-word">單字</div>
                         <div class="front-pron-row">
                             <span class="front-pron" id="flashcard-front-pron">[-]</span>
-                            <button class="mini-play" onclick="playFlashcardAudio(event)" aria-label="播放發音"><i class="fa-solid fa-volume"></i></button>
+                            <button class="mini-play" onclick="playFlashcardAudio(event)" aria-label="播放發音"><i class="fa-solid fa-volume-high"></i></button>
                         </div>
                     </div>
                     <div class="card-bottom-spacer"></div>
@@ -782,7 +781,7 @@
 
                     <!-- 題目卡 -->
                     <div class="sl-card" data-peek="1">
-                        <button class="sl-listen-btn btn-listen" id="btn-play-audio" onclick="playAudio('press')" title="聽發音"><i class="fa-solid fa-volume"></i></button>
+                        <button class="sl-listen-btn btn-listen" id="btn-play-audio" onclick="playAudio('press')" title="聽發音"><i class="fa-solid fa-volume-high"></i></button>
                         <span class="sl-progress-chip" id="lbl-shadow-progress">0 / 0</span>
                         <div class="sl-slot-target">
                             <div class="target-text" id="lbl-target-text">載入中...</div>
@@ -932,7 +931,7 @@
 
                     <!-- 題目卡 -->
                     <div class="sl-card" data-peek="1">
-                        <button class="sl-listen-btn btn-listen" id="btn-play-block-audio" onclick="playBlockAudio('press')" title="聽發音"><i class="fa-solid fa-volume"></i></button>
+                        <button class="sl-listen-btn btn-listen" id="btn-play-block-audio" onclick="playBlockAudio('press')" title="聽發音"><i class="fa-solid fa-volume-high"></i></button>
                         <span class="sl-progress-chip" id="lbl-blocks-progress">0 / 0</span>
                         <div class="sl-slot-target sl-blk">
                             <div class="blk-instruction" id="lbl-blocks-instruction-title" style="display: none;"></div>
@@ -982,7 +981,7 @@
                     </div>
 
                     <div class="trace-card">
-                        <button class="trace-listen-btn" onclick="playTraceAudio()" title="聽發音" aria-label="聽發音"><i class="fa-solid fa-volume"></i></button>
+                        <button class="trace-listen-btn" onclick="playTraceAudio()" title="聽發音" aria-label="聽發音"><i class="fa-solid fa-volume-high"></i></button>
                         <div class="trace-progress-chip" id="lbl-trace-progress">0 / 0</div>
                         <div class="trace-char-title" id="lbl-trace-char-title">あ</div>
                         <div id="trace-stroke-dots-container" class="trace-stroke-dots"></div>
@@ -1028,7 +1027,7 @@
 
                     <!-- 題目卡 -->
                     <div class="sl-card" data-peek="1">
-                        <button class="sl-listen-btn btn-listen" id="btn-word-shadow-play-audio" onclick="playWordAudio('press')" title="聽發音"><i class="fa-solid fa-volume"></i></button>
+                        <button class="sl-listen-btn btn-listen" id="btn-word-shadow-play-audio" onclick="playWordAudio('press')" title="聽發音"><i class="fa-solid fa-volume-high"></i></button>
                         <span class="sl-progress-chip" id="lbl-word-shadow-progress">0 / 0</span>
                         <div class="sl-slot-target sl-word">
                             <div class="target-text" id="lbl-word-shadow-target-text">載入中...</div>
@@ -1093,7 +1092,7 @@
                     <!-- 題目卡 -->
                     <div class="sl-card">
                         <div id="box-word-audio-player" class="wc-listen-box">
-                        <button class="sl-listen-btn btn-listen" id="btn-word-choice-play" onclick="playWordAudio('press')" title="聽發音"><i class="fa-solid fa-volume"></i></button>
+                        <button class="sl-listen-btn btn-listen" id="btn-word-choice-play" onclick="playWordAudio('press')" title="聽發音"><i class="fa-solid fa-volume-high"></i></button>
                         </div>
                         <span class="sl-progress-chip" id="lbl-word-choice-progress">0 / 0</span>
                         <div class="sl-slot-target sl-word">
@@ -1149,7 +1148,7 @@
                         <button class="ld-skip-btn" id="ld-card-skip" onclick="ladderCardSkip()">跳過熱身</button>
                     </div>
                     <div class="sl-card" style="margin-top: 8px;">
-                        <button class="sl-listen-btn btn-listen" onclick="ladderCardPlay()" title="聽發音"><i class="fa-solid fa-volume"></i></button>
+                        <button class="sl-listen-btn btn-listen" onclick="ladderCardPlay()" title="聽發音"><i class="fa-solid fa-volume-high"></i></button>
                         <span class="sl-progress-chip" id="ld-card-progress">1 / 1</span>
                         <div class="sl-slot-target sl-word"><div class="target-text" id="ld-card-text"></div></div>
                         <div class="sl-slot-sub"><div id="ld-card-sub" style="margin: 0; font-size: 1.05rem; font-weight: 800; color: #0284c7;"></div></div>
