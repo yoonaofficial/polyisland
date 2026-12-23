@@ -50,6 +50,24 @@
             return SPEECH_UI_MAP[m] || SPEECH_UI_MAP.shadow;
         }
 
+        /** Safari / iOS：Web Speech 與 getUserMedia 音訊工作階段更敏感 */
+        function isSafariLike() {
+            const ua = navigator.userAgent || '';
+            const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const isSafari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Android/.test(ua);
+            return isIOS || isSafari;
+        }
+
+        /** 停止後短暫冷卻，避免 Safari 連點／下一題立刻重開導致無聲、橘點不亮 */
+        let __micCooldownUntil = 0;
+        function armMicCooldown(ms) {
+            const wait = typeof ms === 'number' ? ms : (isSafariLike() ? 550 : 180);
+            __micCooldownUntil = Date.now() + wait;
+        }
+        function micCooldownRemaining() {
+            return Math.max(0, __micCooldownUntil - Date.now());
+        }
+
         let speechSessionActive = false;
         let speechManualStop = true;
         let speechCommittedTranscript = '';
@@ -222,14 +240,22 @@
                         rec.onaudiostart = null;
                         rec.onsoundstart = null;
                         rec.onspeechstart = null;
-                        rec.abort();
                     } catch (e) {}
+                    // Safari：優先 stop() 較能釋放音訊工作階段，失敗再 abort()
+                    try {
+                        if (typeof rec.stop === 'function') rec.stop();
+                        else rec.abort();
+                    } catch (e1) {
+                        try { rec.abort(); } catch (e2) {}
+                    }
                 }
 
                 stopMediaRecording();
                 releaseActiveMicStream();
                 isToggling = false;
                 setRecordingVisualState(false);
+                // 給 Safari 音訊工作階段切回「播放」的時間，否則自動播放題目音常無聲
+                armMicCooldown(isSafariLike() ? 550 : 180);
             } finally {
                 __speechStopping = false;
             }
@@ -853,9 +879,11 @@
 
             const rec = new SpeechRecognition();
             recognition = rec;
-            rec.continuous = true;
+            // Safari 的 continuous 重啟極不穩，改單次辨識；其他瀏覽器維持 continuous
+            const safari = isSafariLike();
+            rec.continuous = !safari;
             rec.interimResults = true;
-            rec.maxAlternatives = 5;
+            rec.maxAlternatives = safari ? 3 : 5;
             rec.lang = getRecognitionLocaleForTarget();
 
             const markSpeechHeard = () => {
@@ -950,7 +978,8 @@
             };
 
             rec.onend = () => {
-                if (speechSessionActive && !speechManualStop && recognition === rec && Date.now() - speechStartedAt < speechMaxDurationMs) {
+                // Safari 不自動重啟（continuous 已關）；重啟容易造成下一題無聲／橘點不亮
+                if (!isSafariLike() && speechSessionActive && !speechManualStop && recognition === rec && Date.now() - speechStartedAt < speechMaxDurationMs) {
                     if (speechCurrentFinalTranscript) {
                         speechCommittedTranscript = [speechCommittedTranscript, speechCurrentFinalTranscript].filter(Boolean).join(' ').trim();
                         speechCurrentFinalTranscript = '';
@@ -992,6 +1021,20 @@
             releaseActiveMicStream({ keepLiveFlag: true });
             if (!micTrackLive) micTrackLive = true;
 
+            return true;
+        }
+
+        /**
+         * 給 answer-layout.js 的 toggleRecording 使用：
+         * Safari 在停止後需短暫冷卻，否則下一題／連點會變成「按鈕在跳但沒聲音」。
+         * 回傳 true 表示可以開始；false 表示仍在冷卻（已更新提示文字）。
+         */
+        async function ensureMicReadyForRecording() {
+            const left = micCooldownRemaining();
+            if (left <= 0) return true;
+            const lbl = getActiveRecognizedLbl();
+            if (lbl) lbl.innerText = "麥克風準備中…";
+            await new Promise(r => setTimeout(r, left + 30));
             return true;
         }
 
