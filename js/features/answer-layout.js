@@ -159,7 +159,7 @@
                 if (rec) setClass(meta.ansRow, 'is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
             }
             if (meta.typingBox) {
-                setDisplay(meta.typingBox, 'flex');
+                setDisplay(meta.typingBox, answered ? 'none' : 'flex');
             }
             const micGroup = meta.ansRow ? meta.ansRow.querySelector('.ans-mic') : null;
             if (micGroup) {
@@ -217,7 +217,7 @@
             }
             __answerModeEls.boxes.forEach(box => {
                 const answered = !!box.closest('.ans-row')?.classList.contains('is-answered');
-                setDisplay(box, 'flex');
+                setDisplay(box, answered ? 'none' : 'flex');
                 const input = box.querySelector('.answer-typing-input');
                 if (input && input.value) input.value = '';
             });
@@ -229,10 +229,9 @@
                 const title = isType ? '改用語音作答' : '改用打字作答';
                 if (btn.title !== title) btn.title = title;
             });
-            __answerModeEls.submits.forEach(btn => setDisplay(btn, 'flex'));
+            __answerModeEls.submits.forEach(btn => setDisplay(btn, isType ? 'flex' : 'none'));
             syncAllResultBoxes();
             syncMicButtonsForAnswerMode();
-            if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
         }
 
         function getActiveTypedInput() {
@@ -264,11 +263,14 @@
                     const langMap = { korean: 'ko', japanese: 'ja', english: 'en' };
                     const langCode = langMap[currentConfig.category] || 'ko';
                     input.setAttribute('lang', langCode);
-                    // 關鍵：iOS Safari 必須在點擊手勢的同步流程內呼叫 focus() 才會彈出鍵盤
-                    try { input.focus({ preventScroll: true }); } catch (e) { input.focus(); }
+                    setTimeout(() => {
+                        input.focus();
+                        if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
+                    }, 80);
                 }
+            } else if (typeof syncSubmitButtonsState === 'function') {
+                syncSubmitButtonsState();
             }
-            if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
         }
 
         function submitTypedAnswer() {
@@ -306,22 +308,21 @@
                 if (isRecording) {
                     stopSpeechRecognition();
                 } else {
-                    // Safari：停止後需冷卻，否則下一題／連點會無聲
+                    // 連點防護：若剛停止，稍等再啟動（不改變原本錄音流程）
                     if (typeof ensureMicReadyForRecording === 'function') {
                         await ensureMicReadyForRecording();
                     }
-
                     isStartingRecording = true;
                     micGraceUntil = Date.now() + 10000;
                     lastRecognizedSpeechText = "";
-                    if (typeof revokeUserAudioUrl === 'function') revokeUserAudioUrl();
-                    if (typeof resetSpeechEvalButtons === 'function') resetSpeechEvalButtons();
+                    revokeUserAudioUrl();
+                    resetSpeechEvalButtons();
                     setMicTroubleState(false);
 
                     const activeLbl = getActiveRecognizedLbl();
                     if (activeLbl) activeLbl.innerText = "正在啟動麥克風...";
 
-                    // 先確認 getUserMedia 硬體音訊軌道真正 live
+                    // 方案一：先確認 getUserMedia 硬體音訊軌道真正 live，才亮起錄音狀態
                     if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
                         try {
                             releaseActiveMicStream();
@@ -376,22 +377,13 @@
                             setRecordingVisualState(true);
                             if (activeLbl) activeLbl.innerText = "麥克風已啟動，請開始發音...";
                         } else {
-                            setRecordingVisualState(true);
-                            micTrackLive = true;
-                            if (activeLbl) activeLbl.innerText = "麥克風已啟動，請開始發音...";
-                        }
-                        try {
-                            recognition.start();
-                        } catch (startErr) {
-                            console.warn("recognition.start 失敗:", startErr);
+                            setRecordingVisualState(false);
                             setMicTroubleState(true);
-                            stopSpeechRecognition();
-                            if (activeLbl) activeLbl.innerText = "無法開始辨識，請稍候再點一次錄音";
-                            return;
+                            if (activeLbl) activeLbl.innerText = "麥克風未亮燈（靜音或被佔用），請點重置鍵重試";
                         }
+                        recognition.start();
 
                         const startedRec = recognition;
-                        const startTimeout = (typeof isSafariLike === 'function' && isSafariLike()) ? 10000 : 8000;
                         setTimeout(() => {
                             if (recognition === startedRec && isStartingRecording) {
                                 setMicTroubleState(true);
@@ -399,7 +391,7 @@
                                 const l = getActiveRecognizedLbl();
                                 if (l) l.innerText = "麥克風啟動逾時，請確認已允許麥克風權限後再試一次";
                             }
-                        }, startTimeout);
+                        }, 8000);
                     } else {
                         isStartingRecording = false;
                         releaseActiveMicStream();
@@ -413,8 +405,7 @@
                 const activeLbl = getActiveRecognizedLbl();
                 if (activeLbl) activeLbl.innerText = "無法啟動麥克風，請點擊右側重置鍵後再試";
             } finally {
-                const unlockMs = (typeof isSafariLike === 'function' && isSafariLike()) ? 600 : 300;
-                setTimeout(() => { isToggling = false; }, unlockMs);
+                setTimeout(() => { isToggling = false; }, 450);
             }
         }
         (function initShadowLayoutObservers() {
@@ -502,13 +493,11 @@
                 });
             }
 
-            // 2. 字塊重組：答題區有放入任一字塊，或打字框有輸入文字，就立刻啟用「檢查答案」
+            // 2. 字塊重組：有選字塊或有輸入文字才啟用「檢查答案」
             if (activePage.id === 'step-quiz-blocks') {
-                const zoneAnswer = byId('zone-answer');
-                const hasChipInDom = !!(zoneAnswer && zoneAnswer.querySelector('.block-chip:not(.block-chip-placeholder)'));
-                const hasSelectedIdx = (typeof selectedBlockIndices !== 'undefined' && Array.isArray(selectedBlockIndices) && selectedBlockIndices.length > 0);
                 const blkInp = byId('input-block-typed');
-                const hasBlk = hasChipInDom || hasSelectedIdx || !!(blkInp && blkInp.value.trim());
+                const hasBlk = (typeof selectedBlockIndices !== 'undefined' && Array.isArray(selectedBlockIndices) && selectedBlockIndices.length > 0)
+                    || !!(blkInp && blkInp.value.trim());
                 const chkBtn = byId('btn-check-block');
                 if (chkBtn && !isCurrentQuestionAnswered) {
                     chkBtn.disabled = !hasBlk;
@@ -531,24 +520,3 @@
         document.addEventListener('input', () => {
             if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
         }, { passive: true, capture: true });
-
-
-        /* 字塊重組答題區即時監聽：放入任一字塊立刻解鎖「檢查答案」 */
-        (function initBlockAnswerZoneObserver() {
-            const zoneAnswer = byId('zone-answer');
-            if (!zoneAnswer) return;
-            try {
-                new MutationObserver(() => {
-                    if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
-                }).observe(zoneAnswer, { childList: true, subtree: true });
-            } catch (e) {}
-            zoneAnswer.addEventListener('click', () => {
-                setTimeout(() => { if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState(); }, 0);
-            });
-            const zoneOptions = byId('zone-options');
-            if (zoneOptions) {
-                zoneOptions.addEventListener('click', () => {
-                    setTimeout(() => { if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState(); }, 0);
-                });
-            }
-        })();
