@@ -1,72 +1,8 @@
 /*
  * speech-recognition.js — 語音辨識、錄音備份與作答評分（延遲載入）
- * 入口：toggleRecording（在 answer-layout.js）、evaluateUserSpeech、stopSpeechRecognition、
- *       forceResetMicrophoneSession、initSpeechRecognition。
+ * 入口：toggleRecording、evaluateUserSpeech、stopSpeechRecognition。
  * 作答版面/打字模式在 features/answer-layout.js。
- *
- * 2026-12-23 穩定化：
- * - SPEECH_UI_MAP 統一三模式 DOM，消除重複硬編碼
- * - stop / release 改為可重入（idempotent），避免重複釋放與狀態錯亂
- * - forceReset 完整清掉 timer、recognition、MediaRecorder、stream
- * - 不改動評分、韓日正規化、evaluateUserSpeech 邏輯
  */
-
-        /* ---------- 模式 → DOM 對照（新增模式只改這裡） ---------- */
-        const SPEECH_UI_MAP = {
-            shadow: {
-                row: 'ans-row-shadow',
-                recordBtn: 'btn-start-record',
-                resetBtn: 'btn-reset-shadow',
-                recognized: 'lbl-recognized-text',
-                score: 'lbl-score',
-                evalBtn: 'btn-submit-speech-eval',
-                page: 'step-quiz-shadow',
-                revealBtn: 'btn-reveal-shadow-answer'
-            },
-            word_shadow: {
-                row: 'ans-row-word-shadow',
-                recordBtn: 'btn-word-shadow-start-record',
-                resetBtn: 'btn-reset-word-shadow',
-                recognized: 'lbl-word-shadow-recognized-text',
-                score: 'lbl-word-shadow-score',
-                evalBtn: 'btn-word-shadow-submit-speech-eval',
-                page: 'step-quiz-word-shadow',
-                revealBtn: null
-            },
-            sentence_chat: {
-                row: 'ans-row-chat',
-                recordBtn: 'btn-chat-start-record',
-                resetBtn: 'btn-reset-chat',
-                recognized: 'lbl-chat-recognized-text',
-                score: 'lbl-chat-score',
-                evalBtn: 'btn-chat-submit-speech-eval',
-                page: 'step-quiz-sentence-chat',
-                revealBtn: null
-            }
-        };
-
-        function getSpeechUi(mode) {
-            const m = mode || (typeof currentConfig !== 'undefined' && currentConfig ? currentConfig.mode : '') || 'shadow';
-            return SPEECH_UI_MAP[m] || SPEECH_UI_MAP.shadow;
-        }
-
-        /** Safari / iOS：Web Speech 與 getUserMedia 音訊工作階段更敏感 */
-        function isSafariLike() {
-            const ua = navigator.userAgent || '';
-            const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-            const isSafari = /Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Android/.test(ua);
-            return isIOS || isSafari;
-        }
-
-        /** 停止後短暫冷卻，避免 Safari 連點／下一題立刻重開導致無聲、橘點不亮 */
-        let __micCooldownUntil = 0;
-        function armMicCooldown(ms) {
-            const wait = typeof ms === 'number' ? ms : (isSafariLike() ? 550 : 180);
-            __micCooldownUntil = Date.now() + wait;
-        }
-        function micCooldownRemaining() {
-            return Math.max(0, __micCooldownUntil - Date.now());
-        }
 
         let speechSessionActive = false;
         let speechManualStop = true;
@@ -79,17 +15,12 @@
         let speechHeardSound = false;
         let micStreamActive = null;
         let micTrackLive = false;
-        /** 防止 stop 重入時互相呼叫造成重複工作 */
-        let __speechStopping = false;
-
-        function clearSpeechTimers() {
-            if (speechRestartTimer) { clearTimeout(speechRestartTimer); speechRestartTimer = null; }
-            if (speechSoundWatchdog) { clearTimeout(speechSoundWatchdog); speechSoundWatchdog = null; }
-        }
 
         function setMicTroubleState(enabled) {
-            const ui = getSpeechUi();
-            const row = document.getElementById(ui.row);
+            const mode = currentConfig.mode;
+            const rowId = (mode === 'word_shadow') ? 'ans-row-word-shadow' :
+                          (mode === 'sentence_chat') ? 'ans-row-chat' : 'ans-row-shadow';
+            const row = document.getElementById(rowId);
             if (row) row.classList.toggle('is-mic-trouble', !!enabled);
         }
 
@@ -97,127 +28,157 @@
             const on = !!active;
             isRecording = on;
             document.querySelectorAll('.btn-record').forEach(b => b.classList.toggle('recording', on));
-            const ui = getSpeechUi();
-            const row = document.getElementById(ui.row);
+            const mode = currentConfig.mode;
+            const rowId = (mode === 'word_shadow') ? 'ans-row-word-shadow' :
+                          (mode === 'sentence_chat') ? 'ans-row-chat' : 'ans-row-shadow';
+            const row = document.getElementById(rowId);
             if (row) row.classList.toggle('is-recording', on);
+
         }
 
-        function releaseActiveMicStream(opts) {
-            // opts.keepLiveFlag: 僅釋放診斷用 stream、把麥克風讓給 SpeechRecognition 時使用
-            const keepLive = !!(opts && opts.keepLiveFlag);
-            if (!micStreamActive) {
-                if (!keepLive) micTrackLive = false;
-                return;
-            }
-            try {
-                micStreamActive.getTracks().forEach(track => {
-                    try {
-                        // 必須先清事件，否則 track.stop() 觸發 onended 會把剛啟動的辨識又停掉
+        function releaseActiveMicStream() {
+            if (micStreamActive) {
+                try {
+                    micStreamActive.getTracks().forEach(track => {
                         track.onended = null;
                         track.onmute = null;
                         track.onunmute = null;
                         track.stop();
                         track.enabled = false;
-                    } catch (e) {}
-                });
-            } catch (e) {}
-            micStreamActive = null;
-            if (!keepLive) micTrackLive = false;
+                    });
+                } catch (e) {}
+                micStreamActive = null;
+            }
+            micTrackLive = false;
         }
 
-        function hideRecordingControls() {
-            const ui = getSpeechUi();
-            const recBtn = document.getElementById(ui.recordBtn);
-            const resetBtn = document.getElementById(ui.resetBtn);
-            if (recBtn) recBtn.style.display = 'none';
-            if (resetBtn) resetBtn.style.display = 'none';
-            const micWrap = document.querySelector('#' + ui.page + ' .ans-mic');
-            if (micWrap) micWrap.style.display = 'none';
-        }
-
-        function restoreRecordingControls() {
-            // 還原三模式控制項（打字模式再由 applyAnswerModeUI 調整）
-            Object.keys(SPEECH_UI_MAP).forEach(modeKey => {
-                const ui = SPEECH_UI_MAP[modeKey];
-                const recBtn = document.getElementById(ui.recordBtn);
-                const resetBtn = document.getElementById(ui.resetBtn);
-                if (recBtn) { recBtn.style.display = 'inline-flex'; recBtn.disabled = false; }
-                if (resetBtn) resetBtn.style.display = 'inline-flex';
-            });
-            if (typeof applyAnswerModeUI === 'function') applyAnswerModeUI();
-        }
-
-        function forceResetMicrophoneSession() {
-            isToggling = false;
-            isStartingRecording = false;
-            speechSessionActive = false;
-            speechManualStop = true;
-            speechCommittedTranscript = '';
-            speechCurrentFinalTranscript = '';
-            speechHeardSound = false;
-            clearSpeechTimers();
-            releaseActiveMicStream();
-            stopSpeechRecognition();
-            revokeUserAudioUrl();
-            resetSpeechEvalButtons();
-            setMicTroubleState(false);
-            setRecordingVisualState(false);
-            if (typeof restoreRecordingControls === 'function') restoreRecordingControls();
-
-            const ui = getSpeechUi();
-            const lbl = document.getElementById(ui.recognized);
-            if (lbl) lbl.innerText = "麥克風已完全釋放，請點擊錄音";
-
-            const scoreLbl = document.getElementById(ui.score);
-            if (scoreLbl) {
-                scoreLbl.innerText = "判定結果：--";
-                scoreLbl.style.color = "var(--duo-blue)";
+            function hideRecordingControls() {
+                const activeMode = currentConfig.mode;
+                if (activeMode === 'sentence_chat') {
+                    const recBtn = document.getElementById('btn-chat-start-record');
+                    const resetBtn = document.getElementById('btn-reset-chat');
+                    if (recBtn) recBtn.style.display = 'none';
+                    if (resetBtn) resetBtn.style.display = 'none';
+                } else if (activeMode === 'word_shadow') {
+                    const recBtn = document.getElementById('btn-word-shadow-start-record');
+                    const resetBtn = document.getElementById('btn-reset-word-shadow');
+                    // 錄音鍵消失時，左邊橘色重置鍵一起消失（與其他關卡一致）
+                    if (recBtn) recBtn.style.display = 'none';
+                    if (resetBtn) resetBtn.style.display = 'none';
+                } else if (activeMode === 'shadow') {
+                    const recBtn = document.getElementById('btn-start-record');
+                    const resetBtn = document.getElementById('btn-reset-shadow');
+                    if (recBtn) recBtn.style.display = 'none';
+                    if (resetBtn) resetBtn.style.display = 'none';
+                }
+                const pageId = (activeMode === 'word_shadow') ? 'step-quiz-word-shadow' :
+                               (activeMode === 'sentence_chat') ? 'step-quiz-sentence-chat' : 'step-quiz-shadow';
+                const micWrap = document.querySelector('#' + pageId + ' .ans-mic');
+                if (micWrap) micWrap.style.display = 'none';
             }
 
-            Object.keys(SPEECH_UI_MAP).forEach(modeKey => {
-                const mui = SPEECH_UI_MAP[modeKey];
-                const evalBtn = document.getElementById(mui.evalBtn);
-                if (evalBtn) evalBtn.style.display = 'none';
-                if (mui.revealBtn) {
-                    const revealBtn = document.getElementById(mui.revealBtn);
-                    if (revealBtn) revealBtn.style.display = 'none';
-                }
-            });
-        }
+            function restoreRecordingControls() {
+                const recBtnShadow = document.getElementById('btn-start-record');
+                const resetBtnShadow = document.getElementById('btn-reset-shadow');
+                if (recBtnShadow) { recBtnShadow.style.display = 'inline-flex'; recBtnShadow.disabled = false; }
+                if (resetBtnShadow) resetBtnShadow.style.display = 'inline-flex';
 
-        function revokeUserAudioUrl() {
-            if (userRecordedAudioUrl) {
-                try {
-                    URL.revokeObjectURL(userRecordedAudioUrl);
-                } catch (e) {
-                    console.warn("釋放音訊記憶體失敗:", e);
-                }
-                userRecordedAudioUrl = null;
+                const recBtnChat = document.getElementById('btn-chat-start-record');
+                const resetBtnChat = document.getElementById('btn-reset-chat');
+                if (recBtnChat) { recBtnChat.style.display = 'inline-flex'; recBtnChat.disabled = false; }
+                if (resetBtnChat) resetBtnChat.style.display = 'inline-flex';
+
+                const recBtnWord = document.getElementById('btn-word-shadow-start-record');
+                const resetBtnWord = document.getElementById('btn-reset-word-shadow');
+                if (recBtnWord) { recBtnWord.style.display = 'inline-flex'; recBtnWord.disabled = false; }
+                if (resetBtnWord) resetBtnWord.style.display = 'inline-flex';
+
+                // 依目前作答方式（語音 / 打字）調整畫面
+                applyAnswerModeUI();
             }
-        }
+
+            function forceResetMicrophoneSession() {
+                isToggling = false;
+                isStartingRecording = false;
+                speechSessionActive = false;
+                speechManualStop = true;
+                releaseActiveMicStream();
+                stopSpeechRecognition();
+                revokeUserAudioUrl();
+                resetSpeechEvalButtons();
+                setMicTroubleState(false);
+                setRecordingVisualState(false);
+                if (typeof restoreRecordingControls === 'function') restoreRecordingControls();
+
+                const targetLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-recognized-text' :
+                                    (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-recognized-text' : 'lbl-recognized-text';
+                const lbl = document.getElementById(targetLblId);
+                if (lbl) lbl.innerText = "麥克風已完全釋放，請點擊錄音";
+
+                const scoreLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-score' :
+                                   (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-score' : 'lbl-score';
+                const scoreLbl = document.getElementById(scoreLblId);
+                if (scoreLbl) {
+                    scoreLbl.innerText = "判定結果：--";
+                    scoreLbl.style.color = "var(--duo-blue)";
+                }
+
+                const chatEvalBtn = document.getElementById('btn-chat-submit-speech-eval');
+                if (chatEvalBtn) chatEvalBtn.style.display = 'none';
+                const shadowEvalBtn = document.getElementById('btn-submit-speech-eval');
+                if (shadowEvalBtn) shadowEvalBtn.style.display = 'none';
+                const wordEvalBtn = document.getElementById('btn-word-shadow-submit-speech-eval');
+                if (wordEvalBtn) wordEvalBtn.style.display = 'none';
+                const revealShadowBtn = document.getElementById('btn-reveal-shadow-answer');
+                if (revealShadowBtn) revealShadowBtn.style.display = 'none';
+            }
+
+            function revokeUserAudioUrl() {
+                if (userRecordedAudioUrl) {
+                    try {
+                        URL.revokeObjectURL(userRecordedAudioUrl);
+                    } catch (e) {
+                        console.warn("釋放音訊記憶體失敗:", e);
+                    }
+                    userRecordedAudioUrl = null;
+                }
+            }
 
         function stopMediaRecording() {
             if (mediaRecorder) {
-                try {
-                    if (mediaRecorder.state && mediaRecorder.state !== 'inactive') {
-                        try { mediaRecorder.stop(); } catch (e) {}
-                    }
-                } catch (e) {}
-                try {
-                    if (mediaRecorder.stream) {
+                if (mediaRecorder.state && mediaRecorder.state !== 'inactive') {
+                    try { mediaRecorder.stop(); } catch (e) {}
+                }
+                if (mediaRecorder.stream) {
+                    try {
                         mediaRecorder.stream.getTracks().forEach(track => {
-                            try {
-                                track.onended = null;
-                                track.stop();
-                                track.enabled = false;
-                            } catch (e2) {}
+                            track.onended = null;
+                            track.stop();
+                            track.enabled = false;
                         });
-                    }
-                } catch (e) {}
+                    } catch (e) {}
+                }
                 mediaRecorder = null;
             }
-            // 注意：不在這裡 releaseActiveMicStream，由 stopSpeechRecognition 統一決定
-            // 避免 MediaRecorder.onstop 與 stopSpeech 雙重釋放造成競態
+            releaseActiveMicStream();
+        }
+
+        let __speechStopping = false;
+        let __micCooldownUntil = 0;
+        function armMicCooldown(ms) {
+            __micCooldownUntil = Date.now() + (typeof ms === 'number' ? ms : 280);
+        }
+        function micCooldownRemaining() {
+            return Math.max(0, __micCooldownUntil - Date.now());
+        }
+        /** 連點防護：冷卻中則稍等，維持原本錄音模式不變 */
+        async function ensureMicReadyForRecording() {
+            const left = micCooldownRemaining();
+            if (left <= 0) return true;
+            const lbl = (typeof getActiveRecognizedLbl === 'function') ? getActiveRecognizedLbl() : null;
+            if (lbl && !lastRecognizedSpeechText) lbl.innerText = "請稍候…";
+            await new Promise(r => setTimeout(r, left + 20));
+            return true;
         }
 
         function stopSpeechRecognition() {
@@ -226,36 +187,27 @@
             try {
                 speechManualStop = true;
                 speechSessionActive = false;
-                clearSpeechTimers();
+                if (speechRestartTimer) { clearTimeout(speechRestartTimer); speechRestartTimer = null; }
+                if (speechSoundWatchdog) { clearTimeout(speechSoundWatchdog); speechSoundWatchdog = null; }
                 isStartingRecording = false;
-
                 if (recognition) {
-                    const rec = recognition;
-                    recognition = null;
                     try {
-                        rec.onstart = null;
-                        rec.onend = null;
-                        rec.onerror = null;
-                        rec.onresult = null;
-                        rec.onaudiostart = null;
-                        rec.onsoundstart = null;
-                        rec.onspeechstart = null;
+                        recognition.onstart = null;
+                        recognition.onend = null;
+                        recognition.onerror = null;
+                        recognition.onresult = null;
+                        recognition.onaudiostart = null;
+                        recognition.onsoundstart = null;
+                        recognition.onspeechstart = null;
+                        recognition.abort();
                     } catch (e) {}
-                    // Safari：優先 stop() 較能釋放音訊工作階段，失敗再 abort()
-                    try {
-                        if (typeof rec.stop === 'function') rec.stop();
-                        else rec.abort();
-                    } catch (e1) {
-                        try { rec.abort(); } catch (e2) {}
-                    }
+                    recognition = null;
                 }
-
                 stopMediaRecording();
-                releaseActiveMicStream();
                 isToggling = false;
                 setRecordingVisualState(false);
-                // 給 Safari 音訊工作階段切回「播放」的時間，否則自動播放題目音常無聲
-                armMicCooldown(isSafariLike() ? 550 : 180);
+                // 僅短冷卻，防止快速連點；不改辨識模式
+                armMicCooldown(280);
             } finally {
                 __speechStopping = false;
             }
@@ -484,30 +436,24 @@
             recordedAudioChunks = [];
             revokeUserAudioUrl();
 
-            if (!window.MediaRecorder) return;
+            if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+                return;
+            }
+            if (!window.MediaRecorder) {
+                return;
+            }
 
             try {
-                // 優先重用 toggleRecording 已取得的 live stream，避免二次 getUserMedia 衝突
-                let stream = null;
-                let ownStream = false;
-                if (micStreamActive) {
-                    const live = micStreamActive.getAudioTracks().some(t => t.readyState === 'live');
-                    if (live) stream = micStreamActive;
-                }
-                if (!stream) {
-                    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return;
-                    stream = await navigator.mediaDevices.getUserMedia({
-                        audio: {
-                            echoCancellation: true,
-                            noiseSuppression: true,
-                            autoGainControl: true
-                        }
-                    });
-                    ownStream = true;
-                }
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        echoCancellation: true,
+                        noiseSuppression: true,
+                        autoGainControl: true
+                    }
+                });
 
                 if (!isRecording) {
-                    if (ownStream) stream.getTracks().forEach(track => track.stop());
+                    stream.getTracks().forEach(track => track.stop());
                     return;
                 }
 
@@ -515,30 +461,29 @@
                 const options = mimeType ? { mimeType } : {};
 
                 mediaRecorder = new MediaRecorder(stream, options);
-                mediaRecorder.__ownsStream = ownStream;
                 mediaRecorder.ondataavailable = (e) => {
                     if (e.data && e.data.size > 0) recordedAudioChunks.push(e.data);
                 };
 
                 mediaRecorder.onstop = () => {
                     if (recordedAudioChunks.length > 0) {
-                        const finalMime = (mediaRecorder && mediaRecorder.mimeType) || mimeType || 'audio/mp4';
+                        const finalMime = mediaRecorder.mimeType || mimeType || 'audio/mp4';
                         const audioBlob = new Blob(recordedAudioChunks, { type: finalMime });
                         revokeUserAudioUrl();
                         userRecordedAudioUrl = URL.createObjectURL(audioBlob);
 
-                        const ui = getSpeechUi();
-                        const evalBtn = document.getElementById(ui.evalBtn);
+                        const isWord = (currentConfig.mode === 'word_shadow');
+                        const evalBtn = isWord ? document.getElementById('btn-word-shadow-submit-speech-eval') : 
+                                        (currentConfig.mode === 'sentence_chat') ? document.getElementById('btn-chat-submit-speech-eval') :
+                                        document.getElementById('btn-submit-speech-eval');
                         if (evalBtn && lastRecognizedSpeechText) evalBtn.style.display = 'block';
                     }
-                    // 若 stream 是自己開的才停 track；重用 micStreamActive 時交給 stopSpeechRecognition 釋放
-                    try {
-                        if (mediaRecorder && mediaRecorder.__ownsStream && mediaRecorder.stream) {
-                            mediaRecorder.stream.getTracks().forEach(track => {
-                                try { track.stop(); track.enabled = false; } catch (e) {}
-                            });
-                        }
-                    } catch (e) {}
+                    if (mediaRecorder && mediaRecorder.stream) {
+                        mediaRecorder.stream.getTracks().forEach(track => {
+                            track.stop();
+                            track.enabled = false;
+                        });
+                    }
                     mediaRecorder = null;
                 };
                 mediaRecorder.start(200);
@@ -550,14 +495,9 @@
         function resetSpeechEvalButtons() {
             lastRecognizedSpeechText = "";
             revokeUserAudioUrl();
-            Object.keys(SPEECH_UI_MAP).forEach(modeKey => {
-                const ui = SPEECH_UI_MAP[modeKey];
-                const el = document.getElementById(ui.evalBtn);
+            ['btn-submit-speech-eval', 'btn-word-shadow-submit-speech-eval', 'btn-chat-submit-speech-eval', 'btn-reveal-shadow-answer'].forEach(id => {
+                const el = document.getElementById(id);
                 if (el) el.style.display = 'none';
-                if (ui.revealBtn) {
-                    const rb = document.getElementById(ui.revealBtn);
-                    if (rb) rb.style.display = 'none';
-                }
             });
         }
 
@@ -566,8 +506,8 @@
             if (typeof ladderStopFluencyOnSubmit === 'function') ladderStopFluencyOnSubmit();
             if (!lastRecognizedSpeechText) return alert("尚未取得辨識結果，請重新錄音！");
 
-            // 比對答案後必須停止辨識並釋放麥克風，否則下一題常出現「按鈕在跳、卻收不到聲音」
-            stopSpeechRecognition();
+            // 送出比對後停止辨識，避免上一輪還在跑導致下一題／連點異常
+            try { stopSpeechRecognition(); } catch (e) {}
             hideRecordingControls();
 
             // 若處於入門或挑戰模式，點擊比對答案後隱藏提示
@@ -730,15 +670,22 @@
         }
 
         function getActiveRecognizedLbl() {
-            return document.getElementById(getSpeechUi().recognized);
+            const targetLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-recognized-text' :
+                                (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-recognized-text' : 'lbl-recognized-text';
+            return document.getElementById(targetLblId);
         }
 
         function getActiveScoreLbl() {
-            return document.getElementById(getSpeechUi().score);
+            const scoreLblId = (currentConfig.mode === 'word_shadow') ? 'lbl-word-shadow-score' :
+                               (currentConfig.mode === 'sentence_chat') ? 'lbl-chat-score' : 'lbl-score';
+            return document.getElementById(scoreLblId);
         }
 
         function getActiveEvalBtn() {
-            return document.getElementById(getSpeechUi().evalBtn);
+            const isWord = (currentConfig.mode === 'word_shadow');
+            return isWord ? document.getElementById('btn-word-shadow-submit-speech-eval') :
+                   (currentConfig.mode === 'sentence_chat') ? document.getElementById('btn-chat-submit-speech-eval') :
+                   document.getElementById('btn-submit-speech-eval');
         }
 
         function getCurrentSpeechTargetText() {
@@ -816,7 +763,6 @@
             if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
         }
 
-
         function initSpeechRecognition() {
             const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
             const lbl = getActiveRecognizedLbl();
@@ -847,27 +793,8 @@
                 return false;
             }
 
-            // 清掉上一輪辨識，但保留 toggleRecording 已取得的 micStreamActive
-            speechManualStop = true;
-            speechSessionActive = false;
-            clearSpeechTimers();
-            if (recognition) {
-                try {
-                    recognition.onstart = null;
-                    recognition.onend = null;
-                    recognition.onerror = null;
-                    recognition.onresult = null;
-                    recognition.onaudiostart = null;
-                    recognition.onsoundstart = null;
-                    recognition.onspeechstart = null;
-                    recognition.abort();
-                } catch (e) {}
-                recognition = null;
-            }
-            stopMediaRecording();
-
-            if (typeof stopAllAudioPlayback === 'function') stopAllAudioPlayback();
-
+            stopSpeechRecognition();
+            stopAllAudioPlayback();
             speechSessionActive = true;
             speechManualStop = false;
             speechCommittedTranscript = '';
@@ -879,11 +806,9 @@
 
             const rec = new SpeechRecognition();
             recognition = rec;
-            // Safari 的 continuous 重啟極不穩，改單次辨識；其他瀏覽器維持 continuous
-            const safari = isSafariLike();
-            rec.continuous = !safari;
+            rec.continuous = true;
             rec.interimResults = true;
-            rec.maxAlternatives = safari ? 3 : 5;
+            rec.maxAlternatives = 5;
             rec.lang = getRecognitionLocaleForTarget();
 
             const markSpeechHeard = () => {
@@ -903,13 +828,12 @@
             rec.onstart = () => {
                 isStartingRecording = false;
                 isToggling = false;
+                // 若硬體音訊軌道已確認 live，才維持錄音紅燈；否則等 onaudiostart 才亮
                 if (micTrackLive) {
                     setRecordingVisualState(true);
                 }
                 const activeLbl = getActiveRecognizedLbl();
-                if (activeLbl && !lastRecognizedSpeechText) {
-                    activeLbl.innerText = micTrackLive ? "麥克風已啟動，請開始發音..." : "正在確認收音訊號...";
-                }
+                if (activeLbl && !lastRecognizedSpeechText) activeLbl.innerText = micTrackLive ? "麥克風已啟動，請開始發音..." : "正在確認收音訊號...";
                 if (speechSoundWatchdog) clearTimeout(speechSoundWatchdog);
                 speechSoundWatchdog = setTimeout(() => {
                     speechSoundWatchdog = null;
@@ -945,9 +869,9 @@
                 console.warn("語音辨識出錯:", errCode);
                 if (typeof ladderNoteDeviceIssue === 'function') ladderNoteDeviceIssue();
                 window.__speechFailureCount = (window.__speechFailureCount || 0) + 1;
-                const transient = ['no-speech', 'aborted', 'network'].includes(errCode);
+                const transient = ['no-speech','aborted','network'].includes(errCode);
                 if (transient && speechSessionActive && !speechManualStop && Date.now() - speechStartedAt < speechMaxDurationMs) {
-                    return; // onend 會自動續錄
+                    return;   // onend 會自動續錄，避免句子還沒念完就中斷
                 }
                 speechSessionActive = false;
                 isStartingRecording = false;
@@ -978,8 +902,7 @@
             };
 
             rec.onend = () => {
-                // Safari 不自動重啟（continuous 已關）；重啟容易造成下一題無聲／橘點不亮
-                if (!isSafariLike() && speechSessionActive && !speechManualStop && recognition === rec && Date.now() - speechStartedAt < speechMaxDurationMs) {
+                if (speechSessionActive && !speechManualStop && recognition === rec && Date.now() - speechStartedAt < speechMaxDurationMs) {
                     if (speechCurrentFinalTranscript) {
                         speechCommittedTranscript = [speechCommittedTranscript, speechCurrentFinalTranscript].filter(Boolean).join(' ').trim();
                         speechCurrentFinalTranscript = '';
@@ -1006,35 +929,11 @@
                 setRecordingVisualState(false);
                 stopMediaRecording();
                 const activeLbl = getActiveRecognizedLbl();
-                if (wasRecording && !lastRecognizedSpeechText && activeLbl && (
-                    activeLbl.innerText === "聆聽中，請開始發音..." ||
-                    activeLbl.innerText.indexOf("請開始發音") >= 0 ||
-                    activeLbl.innerText.indexOf("辨識中") >= 0
-                )) {
+                if (wasRecording && !lastRecognizedSpeechText && activeLbl && activeLbl.innerText === "聆聽中，請開始發音...") {
                     activeLbl.innerText = "未辨識到內容，請再錄音一次";
                 }
             };
 
-            // 關鍵：getUserMedia 診斷 stream 與 SpeechRecognition 同時佔用麥克風時，
-            // 第一題通常正常，從第二題起常變成「按鈕在錄音、網址列麥克風有亮、但收不到聲音」。
-            // 權限與 live 已在 toggleRecording 確認過，此處釋放 stream，把麥克風專供辨識引擎使用。
-            releaseActiveMicStream({ keepLiveFlag: true });
-            if (!micTrackLive) micTrackLive = true;
-
-            return true;
-        }
-
-        /**
-         * 給 answer-layout.js 的 toggleRecording 使用：
-         * Safari 在停止後需短暫冷卻，否則下一題／連點會變成「按鈕在跳但沒聲音」。
-         * 回傳 true 表示可以開始；false 表示仍在冷卻（已更新提示文字）。
-         */
-        async function ensureMicReadyForRecording() {
-            const left = micCooldownRemaining();
-            if (left <= 0) return true;
-            const lbl = getActiveRecognizedLbl();
-            if (lbl) lbl.innerText = "麥克風準備中…";
-            await new Promise(r => setTimeout(r, left + 30));
             return true;
         }
 
