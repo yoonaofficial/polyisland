@@ -336,7 +336,15 @@ async function runLadderTests() {
       const label = `${n} 題／${route === 'direct' ? '直接挑戰' : '標準路線'}／全對`;
       assert(result.finished, `${label}：應完成結算`);
       assert(result.stars === 3, `${label}：應得 3 星，實際 ${result.stars}（mid=${result.firstPassMid}, high=${result.firstPassHigh}, mastered=${result.mastered}, graded=${result.coreGraded}）`);
-      assert(result.mastered === n, `${label}：核心題應全部熟練，實際 ${result.mastered}`);
+      if (route === 'standard') {
+        const expectMastered = Math.min(n, 15);
+        assert(result.mastered === expectMastered, `${label}：核心題熟練數應為 ${expectMastered}，實際 ${result.mastered}`);
+        assert(result.stages.every(stage => stage === 2), `${label}：標準路線關卡只能出第 2 階，實際 ${result.stages.join(',')}`);
+        assert(result.firstPassHigh === 0, `${label}：標準路線不應再出第 3 階`);
+        assert(result.coreGraded === expectMastered, `${label}：標準路線全對時每題只應考一次，實際 ${result.coreGraded}`);
+      } else {
+        assert(result.mastered === n, `${label}：核心題應全部熟練，實際 ${result.mastered}`);
+      }
       if (route === 'direct') {
         assert(result.firstPassHigh === n, `${label}：直接挑戰第 3 階首次答對應為 ${n}，實際 ${result.firstPassHigh}`);
         assert(result.firstPassMid === 0, `${label}：直接挑戰不應再出第 2 階`);
@@ -395,13 +403,14 @@ async function runLadderTests() {
 
   {
     const ctx = loadGameContext();
-    assert(ctx.ladderCoreGradedCap(1, 'standard') === 4, '標準路線 1 題上限應為 1×2＋1×2＝4');
-    assert(ctx.ladderCoreGradedCap(16, 'standard') === 64, '標準路線 16 題上限應為 16×2＋16×2＝64');
+    assert(ctx.ladderCoreGradedCap(1, 'standard') === 2, '標準路線 1 題上限應為 1＋1 次重出＝2');
+    assert(ctx.ladderCoreGradedCap(8, 'standard') === 15, '標準路線 8 題上限應受 15 題封頂');
+    assert(ctx.ladderCoreGradedCap(16, 'standard') === 15, '標準路線 16 題上限應為 15');
     assert(ctx.ladderCoreGradedCap(1, 'direct') === 1, '直接挑戰 1 題上限應為 1');
     assert(ctx.ladderCoreGradedCap(16, 'direct') === 16, '直接挑戰 16 題上限應為 16');
     assert(ctx.ladderStartingLevel({ lv: 1, ok: 0 }, 'direct', 'shadow') === 3, '直接挑戰起始階應固定為 3');
     assert(ctx.ladderStartingLevel({ lv: 3, ok: 1 }, 'direct', 'shadow') === 3, '直接挑戰熟練重打仍從第 3 階開始');
-    assert(ctx.ladderStartingLevel({ lv: 3, ok: 1 }, 'standard', 'shadow') === 3, '標準路線仍可沿用熟練進度');
+    assert(ctx.ladderStartingLevel({ lv: 3, ok: 1 }, 'standard', 'shadow') === 2, '標準路線關卡固定從第 2 階開始');
   }
 }
 

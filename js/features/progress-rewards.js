@@ -245,14 +245,16 @@ function grantDirectChallengeXp(runXp, prevBestChallengeXp) {
 function calcUnifiedPracticeXp(N, pMid, pHigh, pRetryOrHint, priorRuns) {
     let raw = 0;
     let isDecay = false;
+    // 標準路線現在只考第 2 階：用首次無提示答對計一次分，不再依賴第 3 階，也不把同一題加兩次。
+    const scored = Math.max(Number(pMid) || 0, Number(pHigh) || 0);
     if (priorRuns >= 3) {
         isDecay = true;
-        if (pMid === N && pHigh === N) raw = 10;
-        else if (pMid >= Math.round(N * 0.7) && pHigh >= Math.round(N * 0.7)) raw = 8;
-        else if (pMid >= Math.round(N * 0.6) && pHigh >= Math.round(N * 0.3)) raw = 6;
+        if (scored === N) raw = 10;
+        else if (scored >= Math.round(N * 0.7)) raw = 8;
+        else if (scored >= Math.round(N * 0.6)) raw = 6;
         else raw = 0;
     } else {
-        raw = (pMid * 3) + (pHigh * 6) + (pRetryOrHint * 1);
+        raw = (scored * 9) + ((Number(pRetryOrHint) || 0) * 1);
     }
     const ud = window.currentUserData || {};
     const today = getDailyResetDateString();

@@ -1,0 +1,276 @@
+#!/usr/bin/env node
+/*
+ * 關卡錄音／播放／標準路線回歸測試（不需安裝套件）
+ * 用法：node tools/test-level-voice-standard.mjs
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const failures = [];
+let passed = 0;
+
+function assert(cond, message) {
+  if (cond) {
+    passed++;
+    return;
+  }
+  failures.push(message);
+  console.error(`[FAIL] ${message}`);
+}
+
+function read(rel) {
+  return fs.readFileSync(path.join(root, rel), 'utf8');
+}
+
+function dummyEl(id) {
+  return {
+    id,
+    style: {},
+    dataset: {},
+    classList: {
+      _s: new Set(),
+      add(c) { this._s.add(c); },
+      remove(c) { this._s.delete(c); },
+      contains(c) { return this._s.has(c); },
+      toggle(c, on) {
+        if (on === undefined) {
+          if (this._s.has(c)) this._s.delete(c);
+          else this._s.add(c);
+        } else if (on) this._s.add(c);
+        else this._s.delete(c);
+      }
+    },
+    textContent: '',
+    innerText: '',
+    innerHTML: '',
+    disabled: false,
+    value: '',
+    isConnected: true,
+    appendChild() {},
+    querySelector() { return dummyEl('child'); },
+    querySelectorAll() { return []; },
+    addEventListener() {},
+    getContext() { return { clearRect() {}, beginPath() {}, arc() {}, fill() {} }; }
+  };
+}
+
+function loadLadderContext() {
+  const document = {
+    hidden: false,
+    body: dummyEl('body'),
+    getElementById(id) { return dummyEl(id); },
+    querySelector() { return dummyEl('query'); },
+    querySelectorAll() { return []; },
+    addEventListener() {},
+    createElement(tag) { return dummyEl(tag); }
+  };
+  const context = {
+    console,
+    setTimeout,
+    clearTimeout,
+    Date,
+    Math,
+    JSON,
+    Promise,
+    location: { search: '' },
+    performance: { now: () => Date.now() },
+    document,
+    localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+    currentUser: { uid: 'u-test' },
+    currentUserData: { displayName: '測試', lessonSummary: {} },
+    currentConfig: { category: 'korean', level: '1A', unit_id: '1', lesson: '1', mode: 'shadow' },
+    questions: [],
+    wordQuestions: [],
+    currentIndex: 0,
+    wordIndex: 0,
+    totalChallengeQuestions: 0,
+    activeChallengeType: 'practice',
+    isCurrentQuestionAnswered: false,
+    ladderSession: { active: false, current: null, phase: 'idle' }
+  };
+  context.window = context;
+  context.globalThis = context;
+  context.window.currentUserData = context.currentUserData;
+  context.byId = (id) => document.getElementById(id);
+  context.setText = (el, value) => { if (el) el.textContent = value == null ? '' : String(value); };
+  context.goToStep = () => {};
+  context.displayQuestion = () => {};
+  context.displayWordQuestion = () => {};
+  context.playAudioOrTTS = () => {};
+  context.playSfx = () => {};
+  context.shuffleArray = (arr) => arr.slice();
+  context.getWordTranslation = () => '';
+  context.normalizeLevelStr = (v) => String(v || '').trim().toUpperCase();
+  context.getItemField = (item, field) => (item && item[field] !== undefined) ? String(item[field]) : '';
+  context.getIndexedItems = () => [];
+  context.finishCurrentChallenge = async () => { context.__finished = true; };
+  context.consumeHeartForDirectFail = async () => {};
+  context.showCoinToast = () => {};
+  context.bumpRoadmapVersion = () => {};
+  context.db = {
+    collection() {
+      return {
+        doc() {
+          return {
+            collection() {
+              return {
+                doc() {
+                  return {
+                    async get() { return { exists: false, data: () => ({}) }; },
+                    async set() { return; }
+                  };
+                }
+              };
+            }
+          };
+        }
+      };
+    }
+  };
+  vm.createContext(context);
+  vm.runInContext(read('js/core/02-utils.js'), context);
+  vm.runInContext(read('js/features/progress-rewards.js'), context);
+  vm.runInContext(read('js/features/ladder.js'), context);
+  context.__warmups = [];
+  context.ladderShowCardPage = (list, opts) => {
+    context.__warmups.push({
+      mode: opts && opts.mode,
+      count: (list || []).length,
+      skippable: !!(opts && opts.mode === 'warmup')
+    });
+    if (opts && typeof opts.onDone === 'function') opts.onDone();
+  };
+  context.ladderRenderProgress = () => {};
+  context.ladderStartFluency = () => {};
+  context.ladderStopFluency = () => {};
+  context.ladderApplyStageFlags = () => {};
+  return context;
+}
+
+function makeQuestions(n) {
+  return Array.from({ length: n }, (_, i) => ({ id: `Q${i + 1}`, text: `문항${i + 1}`, zh_tw: `題${i + 1}` }));
+}
+
+async function beginStandard(n, route = 'standard') {
+  const ctx = loadLadderContext();
+  const questions = makeQuestions(n);
+  ctx.questions = questions;
+  ctx.wordQuestions = questions;
+  ctx.ladderResetSession();
+  ctx.ladderSession.active = true;
+  ctx.ladderSession.route = route;
+  ctx.ladderSession.mode = 'shadow';
+  ctx.ladderSession.lesson = '1';
+  ctx.ladderSession.lessonKey = 'korean_1A_1_1_shadow';
+  ctx.ladderSession.kind = 'S';
+  await ctx.ladderBegin();
+  return ctx;
+}
+
+function testMarkup() {
+  const html = read('index.html');
+  const audio = read('js/services/audio.js');
+  const speech = read('js/services/speech-recognition.js');
+  const layout = read('js/features/answer-layout.js');
+
+  assert(/id="btn-start-record"[^>]*onclick="toggleRecording\(\)"/.test(html), '句子跟讀應保留錄音鍵');
+  assert(/id="btn-word-shadow-start-record"[^>]*onclick="toggleRecording\(\)"/.test(html), '單字跟讀應保留錄音鍵');
+  assert(/id="btn-chat-start-record"[^>]*onclick="toggleRecording\(\)"/.test(html), '對話挑戰應保留錄音鍵');
+  assert((html.match(/btn-answer-mode-toggle act-toggle/g) || []).length === 3, '句子／單字／對話左下應恢復錄音／鍵盤切換鍵');
+  assert(/onclick="toggleAnswerMode\(\)"/.test(html), '切換鍵應呼叫 toggleAnswerMode');
+  assert(!/act-toggle-spacer/.test(html), '不可再留下沒有實際按鍵的切換鍵佔位');
+  assert(/function toggleAnswerMode\(/.test(layout), 'answer-layout 應保留語音／打字切換');
+  assert(/preferred_answer_mode/.test(layout), '切換後應記住作答方式');
+  assert(/showMicUserMessage/.test(speech), '錄音失敗時應顯示可見提示');
+  assert(/此瀏覽器不支援語音辨識/.test(speech), '不支援語音辨識時應有明確說明');
+  assert(/麥克風權限未開啟/.test(speech), '麥克風權限被拒時應有明確說明');
+  assert(/pendingPlayback/.test(audio) && /not-allowed/.test(audio), '自動播放被擋時應在下次手勢重試');
+  assert(/releaseAudioPlaybackLock/.test(audio), '播放失敗後應解除錄音鎖，避免錄音鍵沒反應');
+  assert(/ko-KR/.test(audio) && /ja-JP/.test(audio) && /en-US/.test(audio), 'TTS 應使用正確語言代碼');
+}
+
+async function testStandardRoute() {
+  const ctx = await beginStandard(8, 'standard');
+  assert(ctx.__warmups.length === 1, '標準路線應先出現熱身');
+  assert(ctx.__warmups[0].mode === 'warmup', '標準路線熱身模式應為 warmup');
+  assert(ctx.__warmups[0].count === 8, `標準路線熱身應顯示完整 8 張第 1 階字卡，實際 ${ctx.__warmups[0].count}`);
+  assert(ctx.ladderSession.current && ctx.ladderSession.current.stage === 2, '熱身結束後關卡應從第 2 階出題');
+
+  const stages = [];
+  let guard = 0;
+  while (ctx.ladderSession.active && ctx.ladderSession.phase === 'ladder' && ctx.ladderSession.current && guard++ < 50) {
+    stages.push(ctx.ladderSession.current.stage);
+    ctx.ladderSession.current.passed = true;
+    ctx.ladderSession.current.hintUsed = false;
+    ctx.ladderAdvance();
+  }
+  assert(stages.length === 8 && stages.every(s => s === 2), `標準路線全對應只考 8 題第 2 階，實際 ${stages.join(',')}`);
+  assert(ctx.ladderSession.practiceFirstMid === 8, `標準路線全對時第 2 階首次無提示應為 8，實際 ${ctx.ladderSession.practiceFirstMid}`);
+  assert(ctx.ladderSession.practiceFirstHigh === 0, '標準路線不應累計第 3 階首次答對');
+  assert(ctx.ladderComputeStars() === 3, '標準路線全對應得 3 星');
+
+  const direct = await beginStandard(8, 'direct');
+  assert(direct.__warmups.length === 0, '直接挑戰不可出現熱身');
+  assert(direct.ladderSession.current && direct.ladderSession.current.stage === 3, '直接挑戰應維持第 3 階');
+
+  const miss = await beginStandard(4, 'standard');
+  const firstKey = miss.ladderSession.current.item.key;
+  miss.ladderSession.current.passed = false;
+  miss.ladderSession.current.hintUsed = false;
+  miss.ladderAdvance();
+  let sawRetry = false;
+  let firstKeyCount = 1;
+  guard = 0;
+  while (miss.ladderSession.active && miss.ladderSession.phase === 'ladder' && miss.ladderSession.current && guard++ < 40) {
+    if (miss.ladderSession.current.item.key === firstKey) {
+      firstKeyCount++;
+      sawRetry = true;
+      miss.ladderSession.current.passed = false;
+    } else {
+      miss.ladderSession.current.passed = true;
+    }
+    miss.ladderSession.current.hintUsed = false;
+    miss.ladderAdvance();
+  }
+  assert(sawRetry, '標準路線第一次答錯後應重出該題');
+  assert(firstKeyCount === 2, `標準路線同一題最多作答 2 次，實際 ${firstKeyCount}`);
+
+  const hint = await beginStandard(3, 'standard');
+  hint.ladderSession.current.passed = true;
+  hint.ladderSession.current.hintUsed = true;
+  const hintKey = hint.ladderSession.current.item.key;
+  hint.ladderAdvance();
+  assert(hint.ladderSession.items.find(i => i.key === hintKey).mastered === false, '使用提示答對不可算熟練');
+
+  const starCtx = loadLadderContext();
+  starCtx.ladderSession.totalItems = 10;
+  starCtx.ladderSession.route = 'standard';
+  starCtx.ladderSession.items = Array.from({ length: 10 }, (_, i) => ({ mastered: i < 8, isReview: false }));
+  assert(starCtx.ladderComputeStars() === 2, `標準路線 80% 熟練應得 2 星，實際 ${starCtx.ladderComputeStars()}`);
+  starCtx.ladderSession.items.forEach((item, i) => { item.mastered = i < 6; });
+  assert(starCtx.ladderComputeStars() === 1, `標準路線 60% 熟練應得 1 星，實際 ${starCtx.ladderComputeStars()}`);
+
+  const xpCtx = loadLadderContext();
+  const perfect = xpCtx.calcUnifiedPracticeXp(10, 10, 0, 0, 0);
+  assert(perfect.raw === 90, `標準路線 10 題全對 XP 應為 90，實際 ${perfect.raw}`);
+  const partial = xpCtx.calcUnifiedPracticeXp(10, 7, 0, 2, 0);
+  assert(partial.raw === 65, `標準路線不可把第 2 階重複加到第 3 階，實際 ${partial.raw}`);
+}
+
+async function main() {
+  testMarkup();
+  await testStandardRoute();
+  if (failures.length) {
+    console.error(`\nFAILED: ${failures.length} 項失敗，${passed} 項通過`);
+    process.exit(1);
+  }
+  console.log(`PASSED: ${passed} 項檢查全部通過`);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

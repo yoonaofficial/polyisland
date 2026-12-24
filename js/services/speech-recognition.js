@@ -175,8 +175,20 @@
                 if (recBtnWord) { recBtnWord.style.display = 'inline-flex'; recBtnWord.disabled = false; }
                 if (resetBtnWord) resetBtnWord.style.display = 'inline-flex';
 
+                document.querySelectorAll('#step-quiz-shadow .ans-mic, #step-quiz-word-shadow .ans-mic, #step-quiz-sentence-chat .ans-mic').forEach(micWrap => {
+                    micWrap.style.display = '';
+                });
+
                 // 依目前作答方式（語音 / 打字）調整畫面
                 applyAnswerModeUI();
+            }
+
+            function showMicUserMessage(message) {
+                const text = String(message || '').trim();
+                if (!text) return;
+                const lbl = (typeof getActiveRecognizedLbl === 'function') ? getActiveRecognizedLbl() : null;
+                if (lbl) lbl.innerText = text;
+                if (typeof showCoinToast === 'function') showCoinToast(text);
             }
 
             function forceResetMicrophoneSession() {
@@ -1034,9 +1046,10 @@
                 isToggling = false;
                 document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
                 const isInAppBrowser = /(Line\/|FBAN|FBAV|Instagram|MicroMessenger|Messenger)/i.test(navigator.userAgent);
-                if (lbl) lbl.innerText = isInAppBrowser
-                    ? "目前的內建瀏覽器不支援語音辨識，請點右上角選單「以瀏覽器開啟」改用 Chrome 或 Safari，或點上方「改用打字作答」"
-                    : "此瀏覽器不支援語音辨識，請改用 Chrome 或 Safari，或點上方「改用打字作答」";
+                const unsupportedMsg = isInAppBrowser
+                    ? "目前的內建瀏覽器不支援語音辨識，請點右上角選單「以瀏覽器開啟」改用 Chrome 或 Safari，或點左下角改用打字作答"
+                    : "此瀏覽器不支援語音辨識，請改用 Chrome 或 Safari，或點左下角改用打字作答";
+                showMicUserMessage(unsupportedMsg);
                 if (sc) {
                     sc.innerText = "判定結果：此裝置不支援語音辨識";
                     sc.style.color = "#ff4b4b";
@@ -1049,7 +1062,7 @@
                 isStartingRecording = false;
                 isToggling = false;
                 document.querySelectorAll('.btn-record').forEach(b => b.classList.remove('recording'));
-                if (lbl) lbl.innerText = "需在 HTTPS 安全連線下才能使用麥克風";
+                showMicUserMessage("需在 HTTPS 安全連線下才能使用麥克風");
                 return false;
             }
 
@@ -1156,8 +1169,10 @@
                 }
 
                 const activeLbl = getActiveRecognizedLbl();
-                if (activeLbl && !lastRecognizedSpeechText) {
-                    activeLbl.innerText = errMsg + (window.__speechFailureCount >= 2 ? '。裝置辨識不穩時可改用打字，流利時間會自動放寬，不會因裝置問題扣分。' : '');
+                if (!lastRecognizedSpeechText) {
+                    showMicUserMessage(errMsg + (window.__speechFailureCount >= 2 ? '。裝置辨識不穩時可改用打字，流利時間會自動放寬，不會因裝置問題扣分。' : ''));
+                } else if (activeLbl && !lastRecognizedSpeechText) {
+                    activeLbl.innerText = errMsg;
                 }
             };
 
@@ -1215,8 +1230,7 @@
             // 防呆：播放音檔時不可錄音
             var block = getMicBlockReason();
             if (block) {
-                var lbl0 = (typeof getActiveRecognizedLbl === 'function') ? getActiveRecognizedLbl() : null;
-                if (lbl0) lbl0.innerText = block;
+                showMicUserMessage(block);
                 return;
             }
 
@@ -1250,7 +1264,7 @@
                             stream.getTracks().forEach(function (t) { t.stop(); });
                             isStartingRecording = false;
                             setMicTroubleState(true);
-                            if (activeLbl) activeLbl.innerText = "麥克風未能正常啟動，請點重置鍵重試或改用打字作答";
+                            showMicUserMessage("麥克風未能正常啟動，請點重置鍵重試或改用打字作答");
                             enterMicCooldown();
                             return;
                         }
@@ -1275,11 +1289,9 @@
                         console.warn("getUserMedia 取得麥克風失敗:", permErr);
                         isStartingRecording = false;
                         setMicTroubleState(true);
-                        if (activeLbl) {
-                            activeLbl.innerText = (permErr && permErr.name === 'NotAllowedError')
-                                ? "麥克風權限未開啟，請允許權限後點重置鍵重試或改用打字"
-                                : "無法開啟麥克風裝置，請點重置鍵重試或改用打字作答";
-                        }
+                        showMicUserMessage((permErr && (permErr.name === 'NotAllowedError' || permErr.name === 'PermissionDeniedError'))
+                            ? "麥克風權限未開啟，請允許權限後點重置鍵重試或改用打字"
+                            : "無法開啟麥克風裝置，請點重置鍵重試或改用打字作答");
                         enterMicCooldown();
                         return;
                     }
@@ -1288,7 +1300,7 @@
                 // 播放中又被插隊：放棄啟動
                 if (audioPlaybackBusy) {
                     releaseActiveMicStream();
-                    if (activeLbl) activeLbl.innerText = "請等題目音播放完畢再錄音";
+                    showMicUserMessage("請等題目音播放完畢再錄音");
                     enterMicCooldown();
                     return;
                 }
@@ -1305,7 +1317,7 @@
                         console.warn("recognition.start 失敗:", startErr);
                         setMicTroubleState(true);
                         stopSpeechRecognition();
-                        if (activeLbl) activeLbl.innerText = "無法開始辨識，請稍候再點一次錄音";
+                        showMicUserMessage("無法開始辨識，請稍候再點一次錄音");
                         return;
                     }
                     // 並行啟動 MediaRecorder 備份（iPhone 可回放）
@@ -1317,7 +1329,7 @@
                             setMicTroubleState(true);
                             stopSpeechRecognition();
                             var l = getActiveRecognizedLbl();
-                            if (l) l.innerText = "麥克風啟動逾時，請確認已允許麥克風權限後再試一次";
+                            showMicUserMessage("麥克風啟動逾時，請確認已允許麥克風權限後再試一次");
                         }
                     }, 8000);
                 } else {
@@ -1330,8 +1342,7 @@
                 console.warn("切換錄音異常:", err);
                 setMicTroubleState(true);
                 stopSpeechRecognition();
-                var activeLbl2 = getActiveRecognizedLbl();
-                if (activeLbl2) activeLbl2.innerText = "無法啟動麥克風，請點擊右側重置鍵後再試";
+                showMicUserMessage("無法啟動麥克風，請點擊右側重置鍵後再試");
             } finally {
                 setTimeout(function () { isToggling = false; }, 400);
             }

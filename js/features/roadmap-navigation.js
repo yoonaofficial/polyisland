@@ -485,8 +485,8 @@
                 setClass(targetPage, 'active', true);
                 __activeStepId = stepId;
             }
-            if (typeof syncGlobalAnswerModeToggle === 'function') syncGlobalAnswerModeToggle();
-            else if (typeof applyAnswerModeUI === 'function') applyAnswerModeUI();
+            if (typeof applyAnswerModeUI === 'function') applyAnswerModeUI();
+            else if (typeof syncGlobalAnswerModeToggle === 'function') syncGlobalAnswerModeToggle();
 
             const isWelcome = stepId === 'step-welcome';
             const isDoingQuiz = stepId.startsWith('step-quiz-') || stepId === 'step-grammar';
