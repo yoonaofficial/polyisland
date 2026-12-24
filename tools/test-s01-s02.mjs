@@ -489,7 +489,10 @@ function runEconomyTests() {
   assert(/runTransaction/.test(rewards), '領取愛心須用交易避免重複入帳');
   assert(/calcDirectChallengeXp/.test(flow) && /grantDirectChallengeXp/.test(flow), '直接挑戰結算須走過渡 XP 與補差額');
   assert(/向好友求助/.test(html) && /送愛心給好友/.test(html) && /待領取的愛心/.test(html) && /好友的求助/.test(html), '愛心視窗須拆成待領取／求助／送出區塊');
-  assert(/愛心不足？向好友求助/.test(html), '愛心不足時視窗須有求助提示');
+  assert(/愛心不足？向好友求助/.test(html), '愛心為 0 時視窗須有求助提示');
+  assert(!/heart-short-badge/.test(html) && !/>求助</.test(html), '上方愛心旁不可再顯示求助小標');
+  assert(/lbl-heart-icon/.test(html), '上方愛心圖示須可在 0 顆時改成灰色');
+  assert(!/請先登入才能使用愛心/.test(rewards), '未登入時不可跳出愛心登入提示');
   assert(/openHeartHelpModal\('ask'\)/.test(html) && /openHeartHelpModal\('ask'\)/.test(ladder), '愛心為 0 時應直接打開求助區塊');
 }
 
@@ -542,20 +545,32 @@ async function runHeartAskGuardTests() {
   ctx.showCoinToast = (msg) => { ctx.__toast = msg; };
 
   assert(ctx.canAskFriendsForHeart() === false, '愛心 3/3 時不可求助');
+  ctx.window.currentUserData.hearts = 2;
+  ctx.currentUserData.hearts = 2;
+  assert(ctx.canAskFriendsForHeart() === false, '愛心還有 2 顆時不可求助');
   ctx.renderHeartFriendSections();
-  assert(!/向這位好友求助/.test(ctx.byId('heart-ask-list').innerHTML || ''), '愛心已滿時求助列表不應出現求助按鈕');
-  assert(/送愛心/.test(ctx.byId('heart-send-list').innerHTML || ''), '愛心已滿時仍應可送愛心');
+  assert(!/向這位好友求助/.test(ctx.byId('heart-ask-list').innerHTML || ''), '愛心不是 0 時求助列表不應出現求助按鈕');
+  assert(/送愛心/.test(ctx.byId('heart-send-list').innerHTML || ''), '愛心不是 0 時仍應可送愛心');
   await ctx.requestHeartFromFriend('friend.one@example.com');
-  assert(writes.length === 0, '愛心已滿時 requestHeartFromFriend 不可寫入 Firestore');
-  assert(/愛心已滿/.test(ctx.__toast || ''), `愛心已滿求助應提示，實際 ${ctx.__toast}`);
+  assert(writes.length === 0, '愛心不是 0 時 requestHeartFromFriend 不可寫入 Firestore');
+  assert(/愛心用完時才能向好友求助/.test(ctx.__toast || ''), `非 0 愛心求助應提示，實際 ${ctx.__toast}`);
 
-  ctx.window.currentUserData.hearts = 1;
-  ctx.currentUserData.hearts = 1;
-  assert(ctx.canAskFriendsForHeart() === true, '愛心不足時應可求助');
+  ctx.window.currentUserData.hearts = 0;
+  ctx.currentUserData.hearts = 0;
+  ctx.currentUserData.heartUpdatedAt = Date.now();
+  assert(ctx.canAskFriendsForHeart() === true, '愛心為 0 時應可求助');
   ctx.renderHeartFriendSections();
-  assert(/向這位好友求助/.test(ctx.byId('heart-ask-list').innerHTML || ''), '愛心不足時應顯示求助按鈕');
+  assert(/向這位好友求助/.test(ctx.byId('heart-ask-list').innerHTML || ''), '愛心為 0 時應顯示求助按鈕');
   await ctx.requestHeartFromFriend('friend.one@example.com');
-  assert(writes.some(w => w.name === 'heartRequests'), '愛心不足時求助應寫入 heartRequests');
+  assert(writes.some(w => w.name === 'heartRequests'), '愛心為 0 時求助應寫入 heartRequests');
+
+  ctx.__toast = '';
+  ctx.currentUser = null;
+  ctx.window.currentUserData = null;
+  ctx.currentUserData = null;
+  await ctx.openHeartHelpModal();
+  await ctx.requestHeartFromFriend('friend.one@example.com');
+  assert(!ctx.__toast, `未登入時愛心操作應安靜略過，實際提示 ${ctx.__toast}`);
 }
 
 async function main() {
