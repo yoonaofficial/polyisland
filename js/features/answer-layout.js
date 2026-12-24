@@ -286,10 +286,33 @@
                     const langMap = { korean: 'ko', japanese: 'ja', english: 'en' };
                     const langCode = langMap[currentConfig.category] || 'ko';
                     input.setAttribute('lang', langCode);
-                    setTimeout(() => {
-                        input.focus();
+                    // 協助行動裝置選對鍵盤
+                    try {
+                        if (langCode === 'ko') input.setAttribute('inputmode', 'text');
+                        else if (langCode === 'ja') input.setAttribute('inputmode', 'text');
+                        else input.setAttribute('inputmode', 'text');
+                        input.setAttribute('enterkeyhint', 'done');
+                        input.removeAttribute('readonly');
+                        input.disabled = false;
+                    } catch (e) {}
+
+                    // iPhone/Android：必須在「點擊」這個使用者手勢的同步流程內 focus，
+                    // 若只用 setTimeout，系統常判定不是使用者操作，鍵盤就不會跳出。
+                    const focusInput = () => {
+                        try {
+                            input.focus({ preventScroll: true });
+                        } catch (e) {
+                            try { input.focus(); } catch (e2) {}
+                        }
+                    };
+                    focusInput();
+                    // 等版面切成打字模式後再 focus 一次（仍盡量贴近手勢）
+                    requestAnimationFrame(() => {
+                        focusInput();
                         if (typeof syncSubmitButtonsState === 'function') syncSubmitButtonsState();
-                    }, 80);
+                    });
+                    // 極短延遲後備（部分 Android WebView）
+                    setTimeout(focusInput, 50);
                 }
             } else if (typeof syncSubmitButtonsState === 'function') {
                 syncSubmitButtonsState();
