@@ -556,10 +556,20 @@ function getHearts() {
     }
     return Math.max(0, Math.min(HEART_MAX, ud.hearts));
 }
+function canAskFriendsForHeart() {
+    return getHearts() < HEART_MAX;
+}
 function updateHeartDisplay() {
-    setText(byId('lbl-hearts'), getHearts());
-    setText(byId('heart-help-count'), getHearts());
+    const hearts = getHearts();
+    setText(byId('lbl-hearts'), hearts);
+    setText(byId('heart-help-count'), hearts);
     setText(byId('heart-help-max'), HEART_MAX);
+    const badge = byId('heart-short-badge');
+    if (badge) badge.style.display = hearts < HEART_MAX ? 'inline-block' : 'none';
+    const prompt = byId('heart-short-prompt');
+    if (prompt) prompt.style.display = hearts < HEART_MAX ? 'block' : 'none';
+    const askSection = byId('heart-section-ask');
+    if (askSection) askSection.style.display = hearts < HEART_MAX ? 'block' : 'none';
 }
 async function persistHearts() {
     if (!currentUser || !window.currentUserData) return;
@@ -644,32 +654,54 @@ async function lookupFriendUser(email) {
     if (snap.empty) return null;
     return { uid: snap.docs[0].id, data: snap.docs[0].data() || {} };
 }
-function renderHeartFriendActions(friends) {
-    if (!friends.length) {
-        return '<div style="text-align:center;color:#94a3b8;font-weight:800;padding:10px;line-height:1.7;">還沒有好友<br>加好友就能互送愛心</div>';
-    }
+function renderHeartFriendEmpty() {
+    return '<div style="text-align:center;color:#94a3b8;font-weight:800;padding:10px;line-height:1.7;">還沒有好友<br>加好友就能互送愛心</div>';
+}
+function renderHeartAskList(friends) {
+    if (!canAskFriendsForHeart()) return '';
+    if (!friends.length) return renderHeartFriendEmpty();
     return friends.map(email => {
         const safe = heartEsc(email);
         const jsEmail = String(email).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-        return `<div style="border:2px solid #e2e8f0;border-radius:14px;padding:10px;text-align:left;">
-            <div style="font-weight:800;color:#1e293b;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:8px;">${safe}</div>
-            <div style="display:flex;gap:8px;">
-                <button class="btn-3d btn-3d-primary" style="flex:1;padding:10px;" onclick="requestHeartFromFriend('${jsEmail}')">求助</button>
-                <button class="btn-3d btn-3d-secondary" style="flex:1;padding:10px;" onclick="sendHeartToFriend('${jsEmail}')">送愛心</button>
-            </div>
+        return `<div style="border:2px solid #fecaca;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-weight:800;color:#1e293b;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe}</div>
+            <button class="btn-3d btn-3d-primary" style="width:100%;padding:10px 12px;" onclick="requestHeartFromFriend('${jsEmail}')">向這位好友求助</button>
         </div>`;
     }).join('');
 }
-async function openHeartHelpModal() {
+function renderHeartSendList(friends) {
+    if (!friends.length) return renderHeartFriendEmpty();
+    return friends.map(email => {
+        const safe = heartEsc(email);
+        const jsEmail = String(email).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        return `<div style="border:2px solid #e2e8f0;border-radius:14px;padding:10px;display:flex;align-items:center;gap:8px;">
+            <div style="flex:1;min-width:0;font-weight:800;color:#1e293b;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${safe}</div>
+            <button class="btn-3d btn-3d-secondary" style="padding:10px 12px;white-space:nowrap;" onclick="sendHeartToFriend('${jsEmail}')">送愛心</button>
+        </div>`;
+    }).join('');
+}
+function renderHeartFriendSections() {
+    const friends = (window.currentUserData && window.currentUserData.friends) || [];
+    const askList = byId('heart-ask-list');
+    const sendList = byId('heart-send-list');
+    if (askList) askList.innerHTML = renderHeartAskList(friends);
+    if (sendList) sendList.innerHTML = renderHeartSendList(friends);
+}
+async function openHeartHelpModal(focusSection) {
     if (!requireLoggedInForHearts()) return;
     updateHeartDisplay();
     const day = getHeartGiftDayState();
     setText(byId('heart-gift-quota'), `今日已送 ${day.sent} / ${HEART_SEND_DAILY_MAX}｜已領 ${day.received} / ${HEART_RECEIVE_DAILY_MAX}`);
-    const list = byId('heart-friend-list');
-    const friends = (window.currentUserData && window.currentUserData.friends) || [];
-    if (list) list.innerHTML = renderHeartFriendActions(friends);
+    renderHeartFriendSections();
+    const giftBox = byId('heart-incoming-gifts');
+    const requestBox = byId('heart-incoming-requests');
+    if (giftBox && !giftBox.innerHTML) giftBox.innerHTML = '<div style="color:#94a3b8;font-weight:800;font-size:0.82rem;padding:4px 0 2px;">目前沒有待領取的愛心</div>';
+    if (requestBox && !requestBox.innerHTML) requestBox.innerHTML = '<div style="color:#94a3b8;font-weight:800;font-size:0.82rem;padding:4px 0 2px;">目前沒有好友求助</div>';
     openModal('modal-heart-help');
     await refreshHeartInbox();
+    const focusId = (focusSection === 'ask' && canAskFriendsForHeart()) ? 'heart-section-ask' : '';
+    const focusEl = focusId ? byId(focusId) : null;
+    if (focusEl && typeof focusEl.scrollIntoView === 'function') focusEl.scrollIntoView({ block: 'start' });
 }
 async function refreshHeartInbox() {
     if (!currentUser) return;
@@ -687,9 +719,12 @@ async function refreshHeartInbox() {
                         <button class="btn-3d btn-3d-primary" style="flex:1;padding:10px;" onclick="answerHeartRequest('${heartEsc(req.id)}', true)">送出愛心</button>
                         <button class="btn-3d btn-3d-secondary" style="flex:1;padding:10px;" onclick="answerHeartRequest('${heartEsc(req.id)}', false)">先不要</button>
                     </div>
-                </div>`).join('') : '';
+                </div>`).join('') : '<div style="color:#94a3b8;font-weight:800;font-size:0.82rem;padding:4px 0 2px;">目前沒有好友求助</div>';
         }
-    } catch (e) { console.warn('讀取愛心請求失敗', e); }
+    } catch (e) {
+        console.warn('讀取愛心請求失敗', e);
+        if (incomingBox && !incomingBox.innerHTML) incomingBox.innerHTML = '<div style="color:#94a3b8;font-weight:800;font-size:0.82rem;padding:4px 0 2px;">目前沒有好友求助</div>';
+    }
     try {
         const giftSnap = await db.collection('heartGifts').where('toUid', '==', currentUser.uid).where('status', '==', 'pending_claim').get();
         const gifts = [];
@@ -699,9 +734,12 @@ async function refreshHeartInbox() {
                 <div style="border:2px solid #bbf7d0;background:#f0fdf4;border-radius:14px;padding:10px;text-align:left;">
                     <div style="font-weight:800;color:#1e293b;margin-bottom:8px;">${heartEsc(gift.fromName || '朋友')} 送你 1 顆愛心</div>
                     <button class="btn-3d btn-3d-primary" style="width:100%;padding:10px;" onclick="claimHeartGift('${heartEsc(gift.id)}')">確認領取</button>
-                </div>`).join('') : '';
+                </div>`).join('') : '<div style="color:#94a3b8;font-weight:800;font-size:0.82rem;padding:4px 0 2px;">目前沒有待領取的愛心</div>';
         }
-    } catch (e) { console.warn('讀取待領愛心失敗', e); }
+    } catch (e) {
+        console.warn('讀取待領愛心失敗', e);
+        if (giftBox && !giftBox.innerHTML) giftBox.innerHTML = '<div style="color:#94a3b8;font-weight:800;font-size:0.82rem;padding:4px 0 2px;">目前沒有待領取的愛心</div>';
+    }
 }
 async function checkHeartRequests() {
     if (!currentUser || !window.currentUserData) return;
@@ -713,13 +751,16 @@ async function checkHeartRequests() {
 }
 async function requestHeartFromFriend(email) {
     if (!requireLoggedInForHearts()) return;
+    if (!canAskFriendsForHeart()) { showCoinToast('愛心已滿，不用向好友求助'); return; }
     if (!isRegisteredFriendEmail(email)) { showCoinToast('只能向已加入的好友求助'); return; }
     const askKey = `ask:${getDailyResetDateString()}:${email}`;
     if (!beginHeartAction(askKey)) return;
     try {
+        if (!canAskFriendsForHeart()) { showCoinToast('愛心已滿，不用向好友求助'); return; }
         const friend = await lookupFriendUser(email);
         if (!friend) { showCoinToast('找不到這位好友'); return; }
         if (!isRegisteredFriendEmail(friend.data.email || email)) { showCoinToast('只能向已加入的好友求助'); return; }
+        if (!canAskFriendsForHeart()) { showCoinToast('愛心已滿，不用向好友求助'); return; }
         const today = getDailyResetDateString();
         const ref = db.collection('heartRequests').doc(`${currentUser.uid}_${friend.uid}_${today}`);
         const existing = await ref.get();
@@ -728,9 +769,11 @@ async function requestHeartFromFriend(email) {
             if (status === 'pending') { showCoinToast('今天已向這位好友求助過'); return; }
             showCoinToast('今天這筆求助已處理過'); return;
         }
+        if (!canAskFriendsForHeart()) { showCoinToast('愛心已滿，不用向好友求助'); return; }
         await ref.set({
             fromUid: currentUser.uid, fromEmail: currentUser.email, fromName: window.currentUserData.displayName || '一位學生',
-            toUid: friend.uid, toEmail: email, status: 'pending', date: today, createdAt: Date.now()
+            toUid: friend.uid, toEmail: email, status: 'pending', date: today, createdAt: Date.now(),
+            requesterHearts: getHearts()
         });
         showCoinToast('已送出愛心請求');
     } catch (e) { console.error(e); showCoinToast('送出失敗，請確認網路與資料庫權限'); }

@@ -346,7 +346,7 @@ async function ladderChooseRoute(route) {
     if (!e) return;
     if (route === 'direct' && typeof getHearts === 'function' && getHearts() <= 0) {
         closeModal('modal-select-route');
-        openHeartHelpModal();
+        openHeartHelpModal('ask');
         return;
     }
     try {

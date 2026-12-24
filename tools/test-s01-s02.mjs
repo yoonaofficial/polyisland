@@ -488,12 +488,81 @@ function runEconomyTests() {
   assert(/pending_claim/.test(rewards) && /claimHeartGift/.test(rewards), '收到的愛心須由對方確認領取');
   assert(/runTransaction/.test(rewards), '領取愛心須用交易避免重複入帳');
   assert(/calcDirectChallengeXp/.test(flow) && /grantDirectChallengeXp/.test(flow), '直接挑戰結算須走過渡 XP 與補差額');
+  assert(/向好友求助/.test(html) && /送愛心給好友/.test(html) && /待領取的愛心/.test(html) && /好友的求助/.test(html), '愛心視窗須拆成待領取／求助／送出區塊');
+  assert(/愛心不足？向好友求助/.test(html), '愛心不足時視窗須有求助提示');
+  assert(/openHeartHelpModal\('ask'\)/.test(html) && /openHeartHelpModal\('ask'\)/.test(ladder), '愛心為 0 時應直接打開求助區塊');
+}
+
+async function runHeartAskGuardTests() {
+  const writes = [];
+  const ctx = loadGameContext({
+    userData: {
+      displayName: '測試',
+      hearts: 3,
+      heartUpdatedAt: Date.now(),
+      friends: ['friend.one@example.com']
+    }
+  });
+  ctx.currentUser = { uid: 'u-test', email: 'student@example.com' };
+  ctx.window.currentUserData = ctx.currentUserData = {
+    displayName: '測試',
+    hearts: 3,
+    heartUpdatedAt: Date.now(),
+    friends: ['friend.one@example.com']
+  };
+  const originalCollection = ctx.db.collection.bind(ctx.db);
+  ctx.db.collection = (name) => {
+    const col = originalCollection(name);
+    if (name !== 'heartRequests' && name !== 'users') return col;
+    return {
+      ...col,
+      doc(id) {
+        const ref = col.doc ? col.doc(id) : { async get() { return { exists: false, data: () => ({}) }; }, async set() {} };
+        return {
+          async get() { return ref.get ? ref.get() : { exists: false, data: () => ({}) }; },
+          async set(data) { writes.push({ name, id, data }); }
+        };
+      },
+      where() {
+        return {
+          limit() {
+            return {
+              async get() {
+                return { empty: false, docs: [{ id: 'friend-uid', data: () => ({ email: 'friend.one@example.com' }) }] };
+              }
+            };
+          },
+          async get() {
+            return { empty: false, docs: [{ id: 'friend-uid', data: () => ({ email: 'friend.one@example.com' }) }] };
+          }
+        };
+      }
+    };
+  };
+  ctx.showCoinToast = (msg) => { ctx.__toast = msg; };
+
+  assert(ctx.canAskFriendsForHeart() === false, '愛心 3/3 時不可求助');
+  ctx.renderHeartFriendSections();
+  assert(!/向這位好友求助/.test(ctx.byId('heart-ask-list').innerHTML || ''), '愛心已滿時求助列表不應出現求助按鈕');
+  assert(/送愛心/.test(ctx.byId('heart-send-list').innerHTML || ''), '愛心已滿時仍應可送愛心');
+  await ctx.requestHeartFromFriend('friend.one@example.com');
+  assert(writes.length === 0, '愛心已滿時 requestHeartFromFriend 不可寫入 Firestore');
+  assert(/愛心已滿/.test(ctx.__toast || ''), `愛心已滿求助應提示，實際 ${ctx.__toast}`);
+
+  ctx.window.currentUserData.hearts = 1;
+  ctx.currentUserData.hearts = 1;
+  assert(ctx.canAskFriendsForHeart() === true, '愛心不足時應可求助');
+  ctx.renderHeartFriendSections();
+  assert(/向這位好友求助/.test(ctx.byId('heart-ask-list').innerHTML || ''), '愛心不足時應顯示求助按鈕');
+  await ctx.requestHeartFromFriend('friend.one@example.com');
+  assert(writes.some(w => w.name === 'heartRequests'), '愛心不足時求助應寫入 heartRequests');
 }
 
 async function main() {
   await runLadderTests();
   await runDirectXpTests();
   runEconomyTests();
+  await runHeartAskGuardTests();
   if (failures.length) {
     console.error(`\nFAILED: ${failures.length} 項失敗，${passed} 項通過`);
     process.exit(1);
