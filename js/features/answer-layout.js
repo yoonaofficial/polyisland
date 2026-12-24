@@ -204,17 +204,37 @@
         }
 
         let __answerModeEls = null;
+        /** 句子跟讀／單字跟讀／對話：共用左下角切換鍵要顯示的關卡 */
+        const GLOBAL_ANSWER_MODE_STEPS = ['step-quiz-shadow', 'step-quiz-word-shadow', 'step-quiz-sentence-chat'];
+
+        function syncGlobalAnswerModeToggle() {
+            const btn = document.getElementById('btn-global-answer-mode-toggle');
+            if (!btn) return;
+            let stepId = (typeof __activeStepId !== 'undefined' && __activeStepId) ? __activeStepId : '';
+            if (!stepId) {
+                const active = document.querySelector('.step-page.active');
+                stepId = active ? active.id : '';
+            }
+            const inVoiceStep = GLOBAL_ANSWER_MODE_STEPS.indexOf(stepId) >= 0;
+            let answered = false;
+            if (inVoiceStep) {
+                const row = document.querySelector('#' + stepId + ' .ans-row.is-answered');
+                answered = !!row;
+            }
+            const show = inVoiceStep && !answered;
+            btn.style.display = show ? 'inline-flex' : 'none';
+        }
+
         function applyAnswerModeUI() {
             const isType = (answerInputMode === 'type');
             const mode = isType ? 'type' : 'voice';
             if (document.body.dataset.answerMode !== mode) document.body.dataset.answerMode = mode;
-            if (!__answerModeEls) {
-                __answerModeEls = {
-                    boxes: Array.from(document.querySelectorAll('.answer-typing-box')),
-                    toggles: Array.from(document.querySelectorAll('.btn-answer-mode-toggle')),
-                    submits: Array.from(document.querySelectorAll('.answer-submit-btn'))
-                };
-            }
+            // 每次重抓（含全站共用鍵）
+            __answerModeEls = {
+                boxes: Array.from(document.querySelectorAll('.answer-typing-box')),
+                toggles: Array.from(document.querySelectorAll('.btn-answer-mode-toggle')),
+                submits: Array.from(document.querySelectorAll('.answer-submit-btn'))
+            };
             __answerModeEls.boxes.forEach(box => {
                 const answered = !!box.closest('.ans-row')?.classList.contains('is-answered');
                 setDisplay(box, answered ? 'none' : 'flex');
@@ -223,15 +243,18 @@
             });
             __answerModeEls.toggles.forEach(btn => {
                 const icon = btn.querySelector('i');
-                // 錄音按鍵出現時（voice）顯示鍵盤符號；鍵盤出現時（type）顯示麥克風符號
                 const iconClass = isType ? 'fa-solid fa-microphone' : 'fa-solid fa-keyboard';
                 if (icon && icon.className !== iconClass) icon.className = iconClass;
                 const title = isType ? '改用語音作答' : '改用打字作答';
                 if (btn.title !== title) btn.title = title;
+                btn.setAttribute('aria-label', title);
+                const label = btn.querySelector('.lbl-answer-mode-toggle');
+                if (label) label.textContent = title;
             });
             __answerModeEls.submits.forEach(btn => setDisplay(btn, isType ? 'flex' : 'none'));
             syncAllResultBoxes();
             syncMicButtonsForAnswerMode();
+            syncGlobalAnswerModeToggle();
         }
 
         function getActiveTypedInput() {
