@@ -2,7 +2,7 @@
  * ladder.js — 單關三階學習模式（延遲載入）
  * 已依定案更新（2026-12-21）：
  * 1. 保持三階，第 1 階答題不記錄任何 XP。
- * 2. 雙軌分流：練習模式（標準路線，可看答案、無淘汰）與挑戰模式（直接挑戰，不可看答案、答錯第 2 次淘汰）。
+ * 2. 雙軌分流：練習模式（標準路線，可看答案、無淘汰）與挑戰模式（直接挑戰，只考第 3 階、每題一次、答錯不再出現）。
  * 3. 停用舊版 +150/+100/+30/+50/-50 雜項 XP，統一交由結算公式計算。
  * 4. 雙佇列排程：正常出題期冷卻倒數歸零優先插入；收尾期主佇列空時無視間隔依序彈出直到清空。
  * 5. 星星判定只看首次答對數（firstPassMid、firstPassHigh），採 Math.round 四捨五入。
@@ -14,8 +14,9 @@ const LADDER_HINT_POINTS = 3;          // 每次挑戰的提示點
 const LADDER_ADVANCE_GAP = 3;          // 答對升階／排入後續佇列間隔
 const LADDER_RETRY_GAP = 3;            // 答錯或降級後冷卻間隔（3 題）
 const LADDER_MAX_RETRY = 2;
-const LADDER_SCORED_TIERS = 2;         // 計分階：第 2 階＋第 3 階（第 1 階不計分）
-const LADDER_RETRY_ROOM_PER_CORE = 2;  // 每題錯題重出額度
+const LADDER_SCORED_TIERS = 2;         // 標準路線計分階：第 2 階＋第 3 階（第 1 階不計分）
+const LADDER_DIRECT_SCORED_TIERS = 1;  // 直接挑戰只考第 3 階
+const LADDER_RETRY_ROOM_PER_CORE = 2;  // 標準路線每題錯題重出額度
 const LADDER_MAX_PRESENT_FACTOR = 4;   // 呈現次數上限安全閥 = 題數 × 4
 const LADDER_PASS_RATIO = 0.6;
 const LADDER_STAR3_MAX_HINTS = 0;
@@ -82,13 +83,15 @@ function ladderRawRows(mode, lesson, unitId) {
 }
 function ladderCoreItems() { return (ladderSession.items || []).filter(i => !i.isReview); }
 function ladderReviewItems() { return (ladderSession.items || []).filter(i => i.isReview); }
-function ladderCoreGradedCap(coreCount) {
+function ladderCoreGradedCap(coreCount, route) {
     const n = Math.max(0, Number(coreCount) || 0);
+    const activeRoute = route || (typeof ladderSession !== 'undefined' && ladderSession.route) || 'standard';
+    if (activeRoute === 'direct') return n * LADDER_DIRECT_SCORED_TIERS;
     return n * LADDER_SCORED_TIERS + n * LADDER_RETRY_ROOM_PER_CORE;
 }
 function ladderStartingLevel(st, route, mode) {
-    // 直接挑戰每場固定從第 2 階開始，忽略舊的 lv／ok；熟練狀態只留給複習挑題。
-    if (route === 'direct') return 2;
+    // 直接挑戰每場固定第 3 階，忽略舊的 lv／ok；熟練狀態只留給複習挑題。
+    if (route === 'direct') return 3;
     let lv = st ? Math.max(1, Math.min(3, st.lv || 1)) : 1;
     if (st && st.ok) lv = 3;
     if (mode === 'blocks') lv = Math.max(lv, 2);
@@ -297,7 +300,8 @@ async function ladderLoadReviewItems(coreCount, coreIds) {
         if (seen.has(c.rawId)) continue;
         seen.add(c.rawId);
         let lv = Math.max(1, Math.min(3, c.st.lv || 1));
-        if (S.route === 'direct' || S.mode === 'blocks') lv = Math.max(lv, 2);
+        if (S.route === 'direct') lv = 3;
+        else if (S.mode === 'blocks') lv = Math.max(lv, 2);
         picked.push({
             key: `R:${c.lessonKey}:${c.stateKey}`, stateKey: c.stateKey, ref: ladderReviewRef(S.mode, c.row, c.idx),
             idx: coreCount + picked.length, prev: c.st, lv, mastered: false, review: false,
@@ -330,7 +334,7 @@ function ladderShowRouteModal() {
     byId('ld-route-title').innerText = String(e.label || '關卡挑戰').replace(/^\s*\d+\s*/, '');
     const sm = ((window.currentUserData && window.currentUserData.lessonSummary) || {})[ladderLessonKey(e.lesson, e.mode, e.unitId)];
     byId('ld-route-sub').innerText = (sm && sm.n) ? `目前熟練 ${sm.m || 0} / ${sm.n} 題` : '第一次挑戰這一關';
-    const hearts = (typeof getHearts === 'function') ? getHearts() : 5;
+    const hearts = (typeof getHearts === 'function') ? getHearts() : 3;
     const directName = byId('ld-route-direct-name');
     if (directName) directName.innerText = hearts <= 0 ? '愛心不足，向朋友求助' : '直接挑戰';
     if (typeof ensureFeature === 'function') ensureFeature(featureForMode(e.mode)).catch(() => {});
@@ -643,6 +647,27 @@ function ladderResolveLadderAnswer(c) {
     const clean = c.passed && !c.hintUsed;
     const stage = c.stage; // 1 = 認識(不記XP), 2 = 中難度, 3 = 高難度
 
+    if (isDirect) {
+        // 直接挑戰只考第 3 階，每題一次；答錯不再出現，全部做完就結算。
+        S.combo = clean ? (S.combo + 1) : 0;
+        if (clean) S.bestCombo = Math.max(S.bestCombo, S.combo);
+        if (!it.isReview && !it.highAttempted) {
+            it.highAttempted = true;
+            if (clean) {
+                it.highFirstPassed = true;
+                S.firstPassHigh++;
+            }
+        }
+        if (!clean) {
+            it.wrong++;
+            S.totalWrongCount++;
+        }
+        if (clean) it.mastered = true;
+        else it.review = true;
+        if (S.presented % 5 === 0) ladderSaveState();
+        return;
+    }
+
     if (clean) {
         S.combo++;
         S.bestCombo = Math.max(S.bestCombo, S.combo);
@@ -752,17 +777,16 @@ function ladderEndLadderPhase() {
     ladderFinish();
 }
 
-/* ---------- 星星判定（嚴格看 firstPassMid / firstPassHigh，採 Math.round 四捨五入）---------- */
+/* ---------- 星星判定：直接挑戰看第 3 階首次答對率 100/70/50；標準路線看熟練比例 ---------- */
 function ladderComputeStars() {
     const S = ladderSession;
     const N = S.totalItems;
     if (!N) return 0;
     if (S.route === 'direct') {
-        const m = S.firstPassMid;
         const h = S.firstPassHigh;
-        if (m === N && h === N) return 3;
-        if (m >= Math.round(N * 0.7) && h >= Math.round(N * 0.7)) return 2;
-        if (m >= Math.round(N * 0.6) && h >= Math.round(N * 0.3)) return 1;
+        if (h === N) return 3;
+        if (h / N >= 0.7) return 2;
+        if (h / N >= 0.5) return 1;
         return 0;
     }
     // 練習模式：依掌握度（熟練比例）正常給星（>=90% 3星, >=75% 2星, >=60% 1星）
@@ -806,7 +830,7 @@ function ladderRenderSettlement(info) {
     if (!info) { box.style.display = 'none'; box.innerHTML = ''; return; }
     const lines = [`🧠 熟練 ${info.mastered} / ${info.total} 題（${info.route === 'direct' ? '挑戰模式' : '練習模式'}）`];
     if (info.route === 'direct') {
-        lines.push(`🎯 首次答對：中 ${info.firstPassMid}/${info.total}｜高 ${info.firstPassHigh}/${info.total}`);
+        lines.push(`🎯 第 3 階首次答對：${info.firstPassHigh}/${info.total}`);
     } else {
         lines.push(`📘 練習首次無提示：中 ${info.practiceFirstMid}/${info.total}｜高 ${info.practiceFirstHigh}/${info.total}`);
         if (info.isDecayFallback) lines.push(`⚠️ 已進入熟練衰減階段，改發保底獎勵`);

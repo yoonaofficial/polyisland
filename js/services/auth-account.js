@@ -207,6 +207,8 @@ async function verifyAndSyncUser(user, isInteractive = false) {
                         coinEconomyV2: 1,
                         skillV2: 1,
                         skillScore: 100,
+                        hearts: 3,
+                        heartUpdatedAt: Date.now(),
                         createdAt: Date.now()
                     })
                 };

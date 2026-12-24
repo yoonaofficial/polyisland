@@ -256,7 +256,8 @@ function makeQuestions(n, prefix = 'Q') {
   return Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i + 1}`, text: `문항${i + 1}`, zh_tw: `題${i + 1}` }));
 }
 
-async function playAllCorrect(ctx, { n, route, mode = 'shadow', mastered = false, reviews = [] }) {
+async function playAllCorrect(ctx, { n, route, mode = 'shadow', mastered = false, reviews = [], failFirst = false }) {
+  var optionsFailFirst = failFirst;
   const lessonKey = `${ctx.currentConfig.category}_${ctx.currentConfig.level}_${ctx.currentConfig.unit_id}_${ctx.currentConfig.lesson}_${mode}`;
   const questions = makeQuestions(n);
   ctx.questions = questions;
@@ -264,6 +265,8 @@ async function playAllCorrect(ctx, { n, route, mode = 'shadow', mastered = false
   ctx.__finished = false;
   ctx.__heartConsumed = 0;
   ctx.__reviewBeforeCoreDone = false;
+  ctx.__stages = [];
+  ctx.__presentedKeys = [];
   ctx.ladderResetSession();
   ctx.ladderSession.active = true;
   ctx.ladderSession.route = route;
@@ -290,9 +293,17 @@ async function playAllCorrect(ctx, { n, route, mode = 'shadow', mastered = false
 
   await ctx.ladderBegin();
   let guard = 0;
+  const shouldFailFirst = !!optionsFailFirst;
+  let failedOnce = false;
   while (ctx.ladderSession.active && ctx.ladderSession.phase === 'ladder' && ctx.ladderSession.current && guard++ < 5000) {
-    ctx.ladderSession.current.passed = true;
+    const stage = ctx.ladderSession.current.stage;
+    const key = ctx.ladderSession.current.item && ctx.ladderSession.current.item.key;
+    ctx.__stages.push(stage);
+    ctx.__presentedKeys.push(key);
+    const shouldFail = shouldFailFirst && !failedOnce;
+    ctx.ladderSession.current.passed = !shouldFail;
     ctx.ladderSession.current.hintUsed = false;
+    if (shouldFail) failedOnce = true;
     ctx.ladderAdvance();
   }
   if (ctx.ladderSession.phase === 'done' && !ctx.__finished) {
@@ -310,6 +321,8 @@ async function playAllCorrect(ctx, { n, route, mode = 'shadow', mastered = false
     reviewBeforeCoreDone: ctx.__reviewBeforeCoreDone,
     heartConsumed: ctx.__heartConsumed || 0,
     finished: ctx.__finished,
+    stages: ctx.__stages || [],
+    presentedKeys: ctx.__presentedKeys || [],
     guard
   };
 }
@@ -325,7 +338,10 @@ async function runLadderTests() {
       assert(result.stars === 3, `${label}：應得 3 星，實際 ${result.stars}（mid=${result.firstPassMid}, high=${result.firstPassHigh}, mastered=${result.mastered}, graded=${result.coreGraded}）`);
       assert(result.mastered === n, `${label}：核心題應全部熟練，實際 ${result.mastered}`);
       if (route === 'direct') {
-        assert(result.firstPassMid === n && result.firstPassHigh === n, `${label}：直接挑戰首次中／高應皆為 ${n}`);
+        assert(result.firstPassHigh === n, `${label}：直接挑戰第 3 階首次答對應為 ${n}，實際 ${result.firstPassHigh}`);
+        assert(result.firstPassMid === 0, `${label}：直接挑戰不應再出第 2 階`);
+        assert(result.coreGraded === n, `${label}：直接挑戰每題只應考一次，實際 ${result.coreGraded}`);
+        assert(result.stages.every(stage => stage === 3), `${label}：直接挑戰只能出第 3 階，實際 ${result.stages.join(',')}`);
         assert(result.heartConsumed === 0, `${label}：全對不應扣愛心`);
       }
     }
@@ -337,8 +353,20 @@ async function runLadderTests() {
     const label = `${n} 題／直接挑戰／熟練重打全對`;
     assert(result.finished, `${label}：應完成結算`);
     assert(result.stars === 3, `${label}：應得 3 星，實際 ${result.stars}（mid=${result.firstPassMid}, high=${result.firstPassHigh}）`);
-    assert(result.firstPassMid === n && result.firstPassHigh === n, `${label}：重打仍須從同一起始階計算首次答對`);
+    assert(result.firstPassHigh === n && result.firstPassMid === 0, `${label}：重打仍只考第 3 階`);
+    assert(result.stages.every(stage => stage === 3), `${label}：熟練重打也只能出第 3 階`);
     assert(result.heartConsumed === 0, `${label}：全對不應扣愛心`);
+  }
+
+  {
+    const ctx = loadGameContext();
+    const result = await playAllCorrect(ctx, { n: 8, route: 'direct', failFirst: true });
+    const firstKey = result.presentedKeys[0];
+    const repeats = result.presentedKeys.filter(k => k === firstKey).length;
+    assert(result.finished, '直接挑戰答錯後仍應結算');
+    assert(repeats === 1, `直接挑戰答錯的題不可再出現，實際出現 ${repeats} 次`);
+    assert(result.firstPassHigh === 7, `8 題錯 1 題時第 3 階首次答對應為 7，實際 ${result.firstPassHigh}`);
+    assert(result.stars === 2, `8 題錯 1 題（7/8＝87.5%）應得 2 星，實際 ${result.stars}`);
   }
 
   {
@@ -367,9 +395,12 @@ async function runLadderTests() {
 
   {
     const ctx = loadGameContext();
-    assert(ctx.ladderCoreGradedCap(1) === 4, '1 題上限應為 1×2＋1×2＝4');
-    assert(ctx.ladderCoreGradedCap(16) === 64, '16 題上限應為 16×2＋16×2＝64');
-    assert(ctx.ladderStartingLevel({ lv: 3, ok: 1 }, 'direct', 'shadow') === 2, '直接挑戰起始階應固定為 2');
+    assert(ctx.ladderCoreGradedCap(1, 'standard') === 4, '標準路線 1 題上限應為 1×2＋1×2＝4');
+    assert(ctx.ladderCoreGradedCap(16, 'standard') === 64, '標準路線 16 題上限應為 16×2＋16×2＝64');
+    assert(ctx.ladderCoreGradedCap(1, 'direct') === 1, '直接挑戰 1 題上限應為 1');
+    assert(ctx.ladderCoreGradedCap(16, 'direct') === 16, '直接挑戰 16 題上限應為 16');
+    assert(ctx.ladderStartingLevel({ lv: 1, ok: 0 }, 'direct', 'shadow') === 3, '直接挑戰起始階應固定為 3');
+    assert(ctx.ladderStartingLevel({ lv: 3, ok: 1 }, 'direct', 'shadow') === 3, '直接挑戰熟練重打仍從第 3 階開始');
     assert(ctx.ladderStartingLevel({ lv: 3, ok: 1 }, 'standard', 'shadow') === 3, '標準路線仍可沿用熟練進度');
   }
 }
@@ -399,6 +430,13 @@ function runEconomyTests() {
 
   const signup = ctx.buildNewAccountEconomyFields();
   assert(signup.coins === 100 && signup.coinEconomyV2 === 1 && signup.skillV2 === 1, '新帳號初始資料須含 coins／coinEconomyV2／skillV2');
+  assert(signup.hearts === 3, '新帳號登入愛心應為 3');
+  assert(/const HEART_MAX = 3/.test(read('js/features/progress-rewards.js')) && /const HEART_LOGIN = 3/.test(read('js/features/progress-rewards.js')), '愛心上限與登入數量都應為 3');
+  ctx.window.currentUserData = { displayName: '測試' };
+  ctx.currentUserData = ctx.window.currentUserData;
+  assert(ctx.getHearts() === 3, `缺 hearts 欄位時登入應給 3 顆，實際 ${ctx.getHearts()}`);
+  ctx.window.currentUserData.hearts = 5;
+  assert(ctx.getHearts() === 3, '舊帳號超過上限的愛心應被上限 3 夾住');
 
   assert(ctx.beginExclusiveSettlement('challenge', 'run-1') === true, '第一次結算應取得鎖');
   assert(ctx.beginExclusiveSettlement('challenge', 'run-1') === false, '同一 runId 不可重複結算');
@@ -417,6 +455,12 @@ function runEconomyTests() {
   assert(!/awardStarBadge\(/.test(ladder), '直接挑戰 3 星不可再發星徽');
   assert(/beginExclusiveSettlement\('challenge'/.test(flow), '完成結算須防重入');
   assert(/beginExclusiveSettlement\('grammar'/.test(flow), '語法任務結算須防重入');
+  assert(/requireLoggedInForHearts/.test(rewards) && /function openHeartHelpModal/.test(rewards), '愛心視窗須先檢查登入');
+  assert(/sendHeartToFriend/.test(html) === false, '送愛心按鈕由腳本動態產生');
+  assert(/heart-incoming-gifts/.test(html) && /heart-incoming-requests/.test(html), '愛心視窗須有待領禮物與求助列表');
+  assert(/HEART_SEND_DAILY_MAX = 5/.test(rewards) && /HEART_RECEIVE_DAILY_MAX = 3/.test(rewards), '送心／領心每日上限須為 5／3');
+  assert(/pending_claim/.test(rewards) && /claimHeartGift/.test(rewards), '收到的愛心須由對方確認領取');
+  assert(/runTransaction/.test(rewards), '領取愛心須用交易避免重複入帳');
 }
 
 async function main() {

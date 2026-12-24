@@ -435,6 +435,8 @@ function buildNewAccountEconomyFields() {
         coinEconomyV2: 1,
         skillV2: 1,
         skillScore: 100,
+        hearts: 3,
+        heartUpdatedAt: Date.now(),
         createdAt: Date.now()
     };
 }
@@ -515,14 +517,25 @@ async function addCoins(amount) {
     await persistCoins();
 }
 
-const HEART_MAX = 5;
+const HEART_MAX = 3;
+const HEART_LOGIN = 3;
 const HEART_REGEN_MS = 60 * 60 * 1000;
 const HEART_PRICE = 1200;
 const HEART_FULL_PRICE = 4500;
+const HEART_SEND_DAILY_MAX = 5;
+const HEART_RECEIVE_DAILY_MAX = 3;
+const __heartActionLocks = new Set();
+function beginHeartAction(key) {
+    if (__heartActionLocks.has(key)) return false;
+    __heartActionLocks.add(key);
+    return true;
+}
+function endHeartAction(key) { __heartActionLocks.delete(key); }
 function getHearts() {
     const ud = window.currentUserData;
-    if (!ud) return HEART_MAX;
-    if (typeof ud.hearts !== 'number') { ud.hearts = HEART_MAX; ud.heartUpdatedAt = Date.now(); }
+    if (!ud) return HEART_LOGIN;
+    if (typeof ud.hearts !== 'number') { ud.hearts = HEART_LOGIN; ud.heartUpdatedAt = Date.now(); }
+    if (ud.hearts > HEART_MAX) { ud.hearts = HEART_MAX; persistHearts(); }
     if (ud.hearts < HEART_MAX && ud.heartUpdatedAt) {
         const gained = Math.floor((Date.now() - ud.heartUpdatedAt) / HEART_REGEN_MS);
         if (gained > 0) {
@@ -533,7 +546,11 @@ function getHearts() {
     }
     return Math.max(0, Math.min(HEART_MAX, ud.hearts));
 }
-function updateHeartDisplay() { setText(byId('lbl-hearts'), getHearts()); setText(byId('heart-help-count'), getHearts()); }
+function updateHeartDisplay() {
+    setText(byId('lbl-hearts'), getHearts());
+    setText(byId('heart-help-count'), getHearts());
+    setText(byId('heart-help-max'), HEART_MAX);
+}
 async function persistHearts() {
     if (!currentUser || !window.currentUserData) return;
     try { await db.collection('users').doc(currentUser.uid).set({ hearts: getHearts(), heartUpdatedAt: window.currentUserData.heartUpdatedAt || Date.now() }, { merge: true }); } catch (e) { console.error('愛心同步失敗', e); }
@@ -547,12 +564,14 @@ async function setHearts(n) {
 }
 async function consumeHeartForDirectFail() { const h = getHearts(); if (h > 0) await setHearts(h - 1); return getHearts(); }
 async function buyHeartWithCoins() {
+    if (!requireLoggedInForHearts()) return;
     if (!confirm('用 1,200 金幣補 1 顆愛心？')) return;
     if (getHearts() >= HEART_MAX) { showCoinToast('愛心已滿'); return; }
     if (getUserCoins() < HEART_PRICE) { showCoinToast('金幣不足，向朋友求助更快'); return; }
     await addCoins(-HEART_PRICE); await setHearts(getHearts() + 1); openHeartHelpModal();
 }
 async function buyHeartsFullWithCoins() {
+    if (!requireLoggedInForHearts()) return;
     if (!confirm('用 4,500 金幣補滿愛心？')) return;
     if (getHearts() >= HEART_MAX) { showCoinToast('愛心已滿'); return; }
     if (getUserCoins() < HEART_FULL_PRICE) { showCoinToast('金幣不足，向朋友求助更快'); return; }
@@ -571,47 +590,246 @@ async function exchangeStarBadges() {
     showCoinToast('星徽已下架，無法再兌換');
 }
 async function awardStarBadge() {}
+function requireLoggedInForHearts() {
+    if (currentUser && window.currentUserData) return true;
+    if (typeof showCoinToast === 'function') showCoinToast('請先登入才能使用愛心');
+    return false;
+}
+function heartEsc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function getHeartGiftDayState() {
+    const ud = window.currentUserData;
+    if (!ud) return { date: '', sent: 0, received: 0 };
+    const today = getDailyResetDateString();
+    if (ud.heartGiftDate !== today) {
+        ud.heartGiftDate = today;
+        ud.heartsSentToday = 0;
+        ud.heartsReceivedToday = 0;
+    }
+    return { date: today, sent: Number(ud.heartsSentToday) || 0, received: Number(ud.heartsReceivedToday) || 0 };
+}
+async function persistHeartGiftDayState() {
+    if (!currentUser || !window.currentUserData) return;
+    const st = getHeartGiftDayState();
+    try {
+        await db.collection('users').doc(currentUser.uid).set({
+            heartGiftDate: st.date,
+            heartsSentToday: st.sent,
+            heartsReceivedToday: st.received,
+            heartsSent: window.currentUserData.heartsSent || 0
+        }, { merge: true });
+    } catch (e) { console.warn('愛心每日次數同步失敗', e); }
+}
+function isRegisteredFriendEmail(email) {
+    const friends = ((window.currentUserData && window.currentUserData.friends) || []).map(e => String(e).toLowerCase());
+    return friends.includes(String(email || '').toLowerCase());
+}
+async function lookupFriendUser(email) {
+    const raw = String(email || '').trim();
+    let snap = await db.collection('users').where('email', '==', raw).limit(1).get();
+    if (snap.empty && raw.toLowerCase() !== raw) {
+        snap = await db.collection('users').where('email', '==', raw.toLowerCase()).limit(1).get();
+    }
+    if (snap.empty) return null;
+    return { uid: snap.docs[0].id, data: snap.docs[0].data() || {} };
+}
+function renderHeartFriendActions(friends) {
+    if (!friends.length) {
+        return '<div style="text-align:center;color:#94a3b8;font-weight:800;padding:10px;line-height:1.7;">還沒有好友<br>加好友就能互送愛心</div>';
+    }
+    return friends.map(email => {
+        const safe = heartEsc(email);
+        const jsEmail = String(email).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        return `<div style="border:2px solid #e2e8f0;border-radius:14px;padding:10px;text-align:left;">
+            <div style="font-weight:800;color:#1e293b;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-bottom:8px;">${safe}</div>
+            <div style="display:flex;gap:8px;">
+                <button class="btn-3d btn-3d-primary" style="flex:1;padding:10px;" onclick="requestHeartFromFriend('${jsEmail}')">求助</button>
+                <button class="btn-3d btn-3d-secondary" style="flex:1;padding:10px;" onclick="sendHeartToFriend('${jsEmail}')">送愛心</button>
+            </div>
+        </div>`;
+    }).join('');
+}
 async function openHeartHelpModal() {
+    if (!requireLoggedInForHearts()) return;
     updateHeartDisplay();
+    const day = getHeartGiftDayState();
+    setText(byId('heart-gift-quota'), `今日已送 ${day.sent} / ${HEART_SEND_DAILY_MAX}｜已領 ${day.received} / ${HEART_RECEIVE_DAILY_MAX}`);
     const list = byId('heart-friend-list');
     const friends = (window.currentUserData && window.currentUserData.friends) || [];
-    if (!friends.length) list.innerHTML = '<div style="text-align:center;color:#94a3b8;font-weight:800;padding:10px;line-height:1.7;">還沒有好友<br>加好友就能互送愛心</div>';
-    else list.innerHTML = friends.map(email => `<button class="btn-3d btn-3d-primary" style="padding:11px;" onclick="requestHeartFromFriend('${String(email).replace(/'/g, "\\'")}')"><i class="fa-solid fa-heart"></i> 向 ${email} 求助</button>`).join('');
+    if (list) list.innerHTML = renderHeartFriendActions(friends);
     openModal('modal-heart-help');
-    checkHeartRequests();
+    await refreshHeartInbox();
 }
-async function requestHeartFromFriend(email) {
-    if (!currentUser || !window.currentUserData) return;
+async function refreshHeartInbox() {
+    if (!currentUser) return;
+    const incomingBox = byId('heart-incoming-requests');
+    const giftBox = byId('heart-incoming-gifts');
     try {
-        const snap = await db.collection('users').where('email', '==', email).limit(1).get();
-        if (snap.empty) { showCoinToast('找不到這位好友'); return; }
-        const toUid = snap.docs[0].id;
-        const today = new Date().toISOString().slice(0, 10);
-        await db.collection('heartRequests').doc(`${currentUser.uid}_${toUid}_${today}`).set({
-            fromUid: currentUser.uid, fromEmail: currentUser.email, fromName: window.currentUserData.displayName || '一位學生',
-            toUid: toUid, toEmail: email, status: 'pending', date: today, createdAt: Date.now()
-        }, { merge: true });
-        showCoinToast('已送出愛心請求');
-    } catch (e) { console.error(e); showCoinToast('送出失敗，請確認網路與資料庫權限'); }
+        const reqSnap = await db.collection('heartRequests').where('toUid', '==', currentUser.uid).where('status', '==', 'pending').get();
+        const requests = [];
+        reqSnap.forEach(doc => requests.push({ id: doc.id, ...(doc.data() || {}) }));
+        if (incomingBox) {
+            incomingBox.innerHTML = requests.length ? requests.map(req => `
+                <div style="border:2px solid #fecaca;background:#fff1f2;border-radius:14px;padding:10px;text-align:left;">
+                    <div style="font-weight:800;color:#1e293b;margin-bottom:8px;">${heartEsc(req.fromName || '朋友')} 向你求助 1 顆愛心</div>
+                    <div style="display:flex;gap:8px;">
+                        <button class="btn-3d btn-3d-primary" style="flex:1;padding:10px;" onclick="answerHeartRequest('${heartEsc(req.id)}', true)">送出愛心</button>
+                        <button class="btn-3d btn-3d-secondary" style="flex:1;padding:10px;" onclick="answerHeartRequest('${heartEsc(req.id)}', false)">先不要</button>
+                    </div>
+                </div>`).join('') : '';
+        }
+    } catch (e) { console.warn('讀取愛心請求失敗', e); }
+    try {
+        const giftSnap = await db.collection('heartGifts').where('toUid', '==', currentUser.uid).where('status', '==', 'pending_claim').get();
+        const gifts = [];
+        giftSnap.forEach(doc => gifts.push({ id: doc.id, ...(doc.data() || {}) }));
+        if (giftBox) {
+            giftBox.innerHTML = gifts.length ? gifts.map(gift => `
+                <div style="border:2px solid #bbf7d0;background:#f0fdf4;border-radius:14px;padding:10px;text-align:left;">
+                    <div style="font-weight:800;color:#1e293b;margin-bottom:8px;">${heartEsc(gift.fromName || '朋友')} 送你 1 顆愛心</div>
+                    <button class="btn-3d btn-3d-primary" style="width:100%;padding:10px;" onclick="claimHeartGift('${heartEsc(gift.id)}')">確認領取</button>
+                </div>`).join('') : '';
+        }
+    } catch (e) { console.warn('讀取待領愛心失敗', e); }
 }
 async function checkHeartRequests() {
-    if (!currentUser) return;
+    if (!currentUser || !window.currentUserData) return;
     try {
-        const snap = await db.collection('heartRequests').where('toUid', '==', currentUser.uid).where('status', '==', 'pending').get();
-        if (!snap.empty) {
-            const doc = snap.docs[0]; const req = doc.data();
-            if (confirm(`${req.fromName || '朋友'} 需要 1 顆愛心，要送出嗎？`)) {
-                await doc.ref.set({ status: 'sent', sentAt: Date.now() }, { merge: true });
-                showCoinToast('愛心已送出');
-            } else await doc.ref.set({ status: 'declined', declinedAt: Date.now() }, { merge: true });
-        }
+        const reqSnap = await db.collection('heartRequests').where('toUid', '==', currentUser.uid).where('status', '==', 'pending').limit(1).get();
+        const giftSnap = await db.collection('heartGifts').where('toUid', '==', currentUser.uid).where('status', '==', 'pending_claim').limit(1).get();
+        if (!reqSnap.empty || !giftSnap.empty) showCoinToast('有愛心請求或禮物，點上方愛心查看');
     } catch (e) { console.warn('檢查愛心請求失敗', e); }
+}
+async function requestHeartFromFriend(email) {
+    if (!requireLoggedInForHearts()) return;
+    if (!isRegisteredFriendEmail(email)) { showCoinToast('只能向已加入的好友求助'); return; }
+    const askKey = `ask:${getDailyResetDateString()}:${email}`;
+    if (!beginHeartAction(askKey)) return;
     try {
-        const mine = await db.collection('heartRequests').where('fromUid', '==', currentUser.uid).where('status', '==', 'sent').get();
-        let gained = 0;
-        for (const d of mine.docs) { gained++; await d.ref.set({ status: 'claimed', claimedAt: Date.now() }, { merge: true }); }
-        if (gained) { await setHearts(Math.min(HEART_MAX, getHearts() + gained)); showCoinToast(`收到 ${gained} 顆愛心`); }
-    } catch (e) { console.warn('領取愛心失敗', e); }
+        const friend = await lookupFriendUser(email);
+        if (!friend) { showCoinToast('找不到這位好友'); return; }
+        if (!isRegisteredFriendEmail(friend.data.email || email)) { showCoinToast('只能向已加入的好友求助'); return; }
+        const today = getDailyResetDateString();
+        const ref = db.collection('heartRequests').doc(`${currentUser.uid}_${friend.uid}_${today}`);
+        const existing = await ref.get();
+        if (existing.exists) {
+            const status = (existing.data() || {}).status;
+            if (status === 'pending') { showCoinToast('今天已向這位好友求助過'); return; }
+            showCoinToast('今天這筆求助已處理過'); return;
+        }
+        await ref.set({
+            fromUid: currentUser.uid, fromEmail: currentUser.email, fromName: window.currentUserData.displayName || '一位學生',
+            toUid: friend.uid, toEmail: email, status: 'pending', date: today, createdAt: Date.now()
+        });
+        showCoinToast('已送出愛心請求');
+    } catch (e) { console.error(e); showCoinToast('送出失敗，請確認網路與資料庫權限'); }
+    finally { endHeartAction(askKey); }
+}
+async function sendHeartToFriend(email, requestId) {
+    if (!requireLoggedInForHearts()) return false;
+    if (!isRegisteredFriendEmail(email) && !requestId) { showCoinToast('只能送愛心給已加入的好友'); return false; }
+    const day = getHeartGiftDayState();
+    if (day.sent >= HEART_SEND_DAILY_MAX) { showCoinToast(`今天最多送 ${HEART_SEND_DAILY_MAX} 顆愛心`); return false; }
+    const sendKey = `send:${day.date}:${email}:${requestId || 'direct'}`;
+    if (!beginHeartAction(sendKey)) return false;
+    try {
+        const friend = await lookupFriendUser(email);
+        if (!friend) { showCoinToast('找不到這位好友'); return false; }
+        if (!requestId && !isRegisteredFriendEmail(friend.data.email || email)) { showCoinToast('只能送愛心給已加入的好友'); return false; }
+        const giftId = requestId ? `gift_${requestId}` : `gift_${currentUser.uid}_${friend.uid}_${day.date}_${day.sent + 1}`;
+        const giftRef = db.collection('heartGifts').doc(giftId);
+        const existing = await giftRef.get();
+        if (existing.exists) { showCoinToast('這顆愛心已送出'); return false; }
+        await giftRef.set({
+            fromUid: currentUser.uid, fromEmail: currentUser.email, fromName: window.currentUserData.displayName || '一位學生',
+            toUid: friend.uid, toEmail: email, status: 'pending_claim', date: day.date,
+            requestId: requestId || '', createdAt: Date.now()
+        });
+        window.currentUserData.heartsSentToday = day.sent + 1;
+        window.currentUserData.heartsSent = (Number(window.currentUserData.heartsSent) || 0) + 1;
+        await persistHeartGiftDayState();
+        showCoinToast('愛心已送出，等待對方確認領取');
+        return true;
+    } catch (e) { console.error(e); showCoinToast('送出失敗，請確認網路與資料庫權限'); return false; }
+    finally { endHeartAction(sendKey); }
+}
+async function answerHeartRequest(requestId, accept) {
+    if (!requireLoggedInForHearts()) return;
+    const answerKey = `answer:${requestId}`;
+    if (!beginHeartAction(answerKey)) return;
+    try {
+        const ref = db.collection('heartRequests').doc(requestId);
+        const snap = await ref.get();
+        if (!snap.exists) return;
+        const req = snap.data() || {};
+        if (req.toUid !== currentUser.uid || req.status !== 'pending') { showCoinToast('這筆請求已處理過'); return; }
+        if (!accept) {
+            await ref.set({ status: 'declined', declinedAt: Date.now() }, { merge: true });
+            showCoinToast('已略過這筆求助');
+            await refreshHeartInbox();
+            return;
+        }
+        const sent = await sendHeartToFriend(req.fromEmail, requestId);
+        if (sent) await ref.set({ status: 'fulfilled', fulfilledAt: Date.now() }, { merge: true });
+        await refreshHeartInbox();
+        openHeartHelpModal();
+    } catch (e) { console.error(e); showCoinToast('處理求助失敗'); }
+    finally { endHeartAction(answerKey); }
+}
+async function claimHeartGift(giftId) {
+    if (!requireLoggedInForHearts()) return;
+    const claimKey = `claim:${giftId}`;
+    if (!beginHeartAction(claimKey)) return;
+    const day = getHeartGiftDayState();
+    try {
+        if (day.received >= HEART_RECEIVE_DAILY_MAX) { showCoinToast(`今天最多領 ${HEART_RECEIVE_DAILY_MAX} 顆愛心`); return; }
+        if (getHearts() >= HEART_MAX) { showCoinToast('愛心已滿，先用掉再領'); return; }
+        const giftRef = db.collection('heartGifts').doc(giftId);
+        const userRef = db.collection('users').doc(currentUser.uid);
+        let claimed = false;
+        if (typeof db.runTransaction === 'function') {
+            claimed = await db.runTransaction(async (tx) => {
+                const giftSnap = await tx.get(giftRef);
+                if (!giftSnap.exists) return false;
+                const gift = giftSnap.data() || {};
+                if (gift.toUid !== currentUser.uid || gift.status !== 'pending_claim') return false;
+                const userSnap = await tx.get(userRef);
+                const userData = userSnap.exists ? (userSnap.data() || {}) : {};
+                const today = getDailyResetDateString();
+                const received = (userData.heartGiftDate === today) ? (Number(userData.heartsReceivedToday) || 0) : 0;
+                if (received >= HEART_RECEIVE_DAILY_MAX) return false;
+                const heartsNow = (typeof userData.hearts === 'number') ? userData.hearts : getHearts();
+                if (heartsNow >= HEART_MAX) return false;
+                tx.set(giftRef, { status: 'claimed', claimedAt: Date.now() }, { merge: true });
+                tx.set(userRef, {
+                    hearts: Math.min(HEART_MAX, heartsNow + 1),
+                    heartUpdatedAt: Date.now(),
+                    heartGiftDate: today,
+                    heartsReceivedToday: received + 1
+                }, { merge: true });
+                return true;
+            });
+        } else {
+            const giftSnap = await giftRef.get();
+            const gift = giftSnap.exists ? (giftSnap.data() || {}) : {};
+            if (gift.toUid === currentUser.uid && gift.status === 'pending_claim') {
+                await giftRef.set({ status: 'claimed', claimedAt: Date.now() }, { merge: true });
+                claimed = true;
+            }
+        }
+        if (!claimed) { showCoinToast('這顆愛心已領過或目前無法領取'); return; }
+        const heartsNow = (typeof window.currentUserData.hearts === 'number') ? window.currentUserData.hearts : HEART_LOGIN;
+        window.currentUserData.hearts = Math.min(HEART_MAX, heartsNow + 1);
+        window.currentUserData.heartUpdatedAt = Date.now();
+        window.currentUserData.heartGiftDate = day.date;
+        window.currentUserData.heartsReceivedToday = day.received + 1;
+        updateHeartDisplay();
+        showCoinToast('已領取 1 顆愛心');
+        await refreshHeartInbox();
+        openHeartHelpModal();
+    } catch (e) { console.error(e); showCoinToast('領取失敗，請確認網路與資料庫權限'); }
+    finally { endHeartAction(claimKey); }
 }
 
 let pendingEntryPayment = null;

@@ -332,7 +332,7 @@
                     <span class="ld-route-ico" style="background: var(--duo-orange);"><i class="fa-solid fa-bolt"></i></span>
                     <span>
                         <div class="ld-route-name" id="ld-route-direct-name">直接挑戰</div>
-                        <div class="ld-route-desc">跳過熱身直接考，會的直接跳級<br>適合複習｜約 3 分鐘</div>
+                        <div class="ld-route-desc">跳過熱身，只考第 3 階，每題一次<br>答錯不再出現｜約 3 分鐘</div>
                     </span>
                 </button>
             </div>
@@ -367,8 +367,10 @@
         <div class="custom-modal-card" style="padding: 22px 18px;">
             <div class="close-icon-circle" onclick="closeModal('modal-heart-help')"><i class="fa-solid fa-xmark"></i></div>
             <div style="font-size: 2.2rem; color: #ef4444; margin-bottom: 6px;"><i class="fa-solid fa-heart"></i></div>
-            <h3 style="margin: 0 0 6px 0; font-size: 1.25rem; color: #1e293b;">愛心 <span id="heart-help-count">5</span> / 5</h3>
-            
+            <h3 style="margin: 0 0 6px 0; font-size: 1.25rem; color: #1e293b;">愛心 <span id="heart-help-count">3</span> / <span id="heart-help-max">3</span></h3>
+            <p id="heart-gift-quota" style="margin: 0 0 12px 0; font-size: 0.8rem; font-weight: 800; color: #64748b;">今日已送 0 / 5｜已領 0 / 3</p>
+            <div id="heart-incoming-gifts" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;"></div>
+            <div id="heart-incoming-requests" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;"></div>
             <div id="heart-friend-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;"></div>
             <button class="btn-3d btn-3d-secondary" onclick="buyHeartWithCoins()" style="width: 100%; padding: 12px;">用 1,200 金幣補 1 顆</button>
             <button class="btn-3d btn-3d-secondary" onclick="buyHeartsFullWithCoins()" style="width: 100%; padding: 12px; margin-top: 8px;">用 4,500 金幣補滿</button>
@@ -628,7 +630,7 @@
             </div>
             <div class="user-meta-item" onclick="openHeartHelpModal()" style="cursor: pointer;" title="愛心">
                 <i class="fa-solid fa-heart" style="color: #ef4444;"></i>
-                <span id="lbl-hearts">5</span>
+                <span id="lbl-hearts">3</span>
             </div>
             <div class="user-meta-item">
                 <i class="fa-solid fa-bolt-lightning" style="color: var(--duo-purple);"></i>
