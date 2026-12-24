@@ -16,6 +16,85 @@
         let micStreamActive = null;
         let micTrackLive = false;
 
+
+        /* ========== 統一麥克風狀態機（三模式共用） ==========
+         * idle → starting → recording → stopping → cooldown → idle
+         * 播放音檔時 audioPlaybackBusy=true，禁止開始錄音，避免搶麥
+         */
+        var MIC_IDLE = 'idle';
+        var MIC_STARTING = 'starting';
+        var MIC_RECORDING = 'recording';
+        var MIC_STOPPING = 'stopping';
+        var MIC_COOLDOWN = 'cooldown';
+        var micState = MIC_IDLE;
+        var audioPlaybackBusy = false;
+        var __micCooldownTimer = null;
+        var __speechStopping = false;
+        var MIC_COOLDOWN_MS = 350;
+
+        function setAudioPlaybackBusy(busy) {
+            audioPlaybackBusy = !!busy;
+            syncRecordButtonsLock();
+        }
+
+        function syncRecordButtonsLock() {
+            try {
+                var blockStart = audioPlaybackBusy || micState === MIC_STARTING || micState === MIC_STOPPING || micState === MIC_COOLDOWN;
+                document.querySelectorAll('.btn-record').forEach(function (b) {
+                    if (micState === MIC_RECORDING) {
+                        // 錄音中允許再點一次以停止
+                        b.disabled = false;
+                    } else {
+                        b.disabled = !!blockStart;
+                    }
+                });
+            } catch (e) {}
+        }
+
+        function setMicState(next) {
+            micState = next;
+            if (next === MIC_RECORDING) {
+                isRecording = true;
+            } else if (next === MIC_IDLE || next === MIC_COOLDOWN || next === MIC_STOPPING) {
+                if (next !== MIC_STOPPING) {
+                    // stopping 過程中先保持視覺，結束再清
+                }
+                if (next === MIC_IDLE || next === MIC_COOLDOWN) {
+                    isRecording = false;
+                }
+            } else if (next === MIC_STARTING) {
+                isRecording = false;
+            }
+            syncRecordButtonsLock();
+        }
+
+        function enterMicCooldown() {
+            setMicState(MIC_COOLDOWN);
+            if (__micCooldownTimer) {
+                clearTimeout(__micCooldownTimer);
+                __micCooldownTimer = null;
+            }
+            __micCooldownTimer = setTimeout(function () {
+                __micCooldownTimer = null;
+                if (micState === MIC_COOLDOWN) {
+                    setMicState(MIC_IDLE);
+                    isToggling = false;
+                    isStartingRecording = false;
+                    syncRecordButtonsLock();
+                }
+            }, MIC_COOLDOWN_MS);
+        }
+
+        function getMicBlockReason() {
+            if (audioPlaybackBusy) return '請等題目音播放完畢再錄音';
+            if (micState === MIC_STARTING) return '麥克風啟動中，請稍候';
+            if (micState === MIC_STOPPING) return '正在關閉麥克風，請稍候';
+            if (micState === MIC_COOLDOWN) return '請稍候再錄';
+            if (typeof isCurrentQuestionAnswered !== 'undefined' && isCurrentQuestionAnswered) return '本題已作答';
+            return '';
+        }
+
+
         function setMicTroubleState(enabled) {
             const mode = currentConfig.mode;
             const rowId = (mode === 'word_shadow') ? 'ans-row-word-shadow' :
@@ -33,7 +112,10 @@
                           (mode === 'sentence_chat') ? 'ans-row-chat' : 'ans-row-shadow';
             const row = document.getElementById(rowId);
             if (row) row.classList.toggle('is-recording', on);
-
+            if (on && (micState === MIC_STARTING || micState === MIC_IDLE)) {
+                micState = MIC_RECORDING;
+            }
+            syncRecordButtonsLock();
         }
 
         function releaseActiveMicStream() {
@@ -102,8 +184,12 @@
                 isStartingRecording = false;
                 speechSessionActive = false;
                 speechManualStop = true;
+                if (__micCooldownTimer) { clearTimeout(__micCooldownTimer); __micCooldownTimer = null; }
+                audioPlaybackBusy = false;
+                micState = MIC_IDLE;
                 releaseActiveMicStream();
                 stopSpeechRecognition();
+                micState = MIC_IDLE;
                 revokeUserAudioUrl();
                 resetSpeechEvalButtons();
                 setMicTroubleState(false);
@@ -163,33 +249,21 @@
             releaseActiveMicStream();
         }
 
-        let __speechStopping = false;
-        let __micCooldownUntil = 0;
-        function armMicCooldown(ms) {
-            __micCooldownUntil = Date.now() + (typeof ms === 'number' ? ms : 280);
-        }
-        function micCooldownRemaining() {
-            return Math.max(0, __micCooldownUntil - Date.now());
-        }
-        /** 連點防護：冷卻中則稍等，維持原本錄音模式不變 */
-        async function ensureMicReadyForRecording() {
-            const left = micCooldownRemaining();
-            if (left <= 0) return true;
-            const lbl = (typeof getActiveRecognizedLbl === 'function') ? getActiveRecognizedLbl() : null;
-            if (lbl && !lastRecognizedSpeechText) lbl.innerText = "請稍候…";
-            await new Promise(r => setTimeout(r, left + 20));
-            return true;
-        }
-
-        function stopSpeechRecognition() {
+        function stopSpeechRecognition(opts) {
+            // opts.soft：僅清辨識物件（給 initSpeechRecognition 重開用），不釋放 mic stream、不進冷卻
+            opts = opts || {};
+            var soft = !!opts.soft;
             if (__speechStopping) return;
             __speechStopping = true;
             try {
+                if (!soft && (micState === MIC_RECORDING || micState === MIC_STARTING)) {
+                    setMicState(MIC_STOPPING);
+                }
                 speechManualStop = true;
                 speechSessionActive = false;
                 if (speechRestartTimer) { clearTimeout(speechRestartTimer); speechRestartTimer = null; }
                 if (speechSoundWatchdog) { clearTimeout(speechSoundWatchdog); speechSoundWatchdog = null; }
-                isStartingRecording = false;
+                if (!soft) isStartingRecording = false;
                 if (recognition) {
                     try {
                         recognition.onstart = null;
@@ -204,10 +278,14 @@
                     recognition = null;
                 }
                 stopMediaRecording();
-                isToggling = false;
-                setRecordingVisualState(false);
-                // 僅短冷卻，防止快速連點；不改辨識模式
-                armMicCooldown(280);
+                if (!soft) {
+                    isToggling = false;
+                    setRecordingVisualState(false);
+                    if (typeof releaseActiveMicStream === 'function') {
+                        try { releaseActiveMicStream(); } catch (e) {}
+                    }
+                    enterMicCooldown();
+                }
             } finally {
                 __speechStopping = false;
             }
@@ -506,7 +584,6 @@
             if (typeof ladderStopFluencyOnSubmit === 'function') ladderStopFluencyOnSubmit();
             if (!lastRecognizedSpeechText) return alert("尚未取得辨識結果，請重新錄音！");
 
-            // 送出比對後停止辨識，避免上一輪還在跑導致下一題／連點異常
             try { stopSpeechRecognition(); } catch (e) {}
             hideRecordingControls();
 
@@ -793,8 +870,8 @@
                 return false;
             }
 
-            stopSpeechRecognition();
-            stopAllAudioPlayback();
+            stopSpeechRecognition({ soft: true });
+            if (typeof stopAllAudioPlayback === 'function') stopAllAudioPlayback();
             speechSessionActive = true;
             speechManualStop = false;
             speechCommittedTranscript = '';
@@ -935,5 +1012,143 @@
             };
 
             return true;
+        }
+
+
+        /**
+         * 三模式統一入口：單字跟讀 / 句子跟讀 / 對話 都呼叫此函式
+         * 狀態機防呆：播放中、啟動中、停止中、冷卻中不可開始錄音
+         */
+        async function requestToggleRecording() {
+            // 停止中不接受操作
+            if (micState === MIC_STOPPING) return;
+
+            // 已在錄音 → 停止
+            if (micState === MIC_RECORDING || isRecording) {
+                stopSpeechRecognition();
+                return;
+            }
+
+            // 防呆：播放音檔時不可錄音
+            var block = getMicBlockReason();
+            if (block) {
+                var lbl0 = (typeof getActiveRecognizedLbl === 'function') ? getActiveRecognizedLbl() : null;
+                if (lbl0) lbl0.innerText = block;
+                return;
+            }
+
+            if (isToggling || micState === MIC_STARTING) return;
+            isToggling = true;
+            setMicState(MIC_STARTING);
+
+            try {
+                isStartingRecording = true;
+                micGraceUntil = Date.now() + 10000;
+                lastRecognizedSpeechText = "";
+                if (typeof revokeUserAudioUrl === 'function') revokeUserAudioUrl();
+                if (typeof resetSpeechEvalButtons === 'function') resetSpeechEvalButtons();
+                setMicTroubleState(false);
+
+                var activeLbl = getActiveRecognizedLbl();
+                if (activeLbl) activeLbl.innerText = "正在啟動麥克風...";
+
+                if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
+                    try {
+                        releaseActiveMicStream();
+                        var stream = await navigator.mediaDevices.getUserMedia({
+                            audio: {
+                                echoCancellation: true,
+                                noiseSuppression: true,
+                                autoGainControl: true
+                            }
+                        });
+                        var audioTrack = stream.getAudioTracks()[0];
+                        if (!audioTrack || audioTrack.readyState !== 'live') {
+                            stream.getTracks().forEach(function (t) { t.stop(); });
+                            isStartingRecording = false;
+                            setMicTroubleState(true);
+                            if (activeLbl) activeLbl.innerText = "麥克風未能正常啟動，請點重置鍵重試或改用打字作答";
+                            enterMicCooldown();
+                            return;
+                        }
+                        micStreamActive = stream;
+                        micTrackLive = !audioTrack.muted && audioTrack.readyState === 'live';
+                        audioTrack.onmute = function () {
+                            micTrackLive = false;
+                            if (isRecording) setMicTroubleState(true);
+                        };
+                        audioTrack.onunmute = function () {
+                            micTrackLive = audioTrack.readyState === 'live';
+                            if (micTrackLive) setMicTroubleState(false);
+                        };
+                        audioTrack.onended = function () {
+                            micTrackLive = false;
+                            if (isRecording) {
+                                setMicTroubleState(true);
+                                stopSpeechRecognition();
+                            }
+                        };
+                    } catch (permErr) {
+                        console.warn("getUserMedia 取得麥克風失敗:", permErr);
+                        isStartingRecording = false;
+                        setMicTroubleState(true);
+                        if (activeLbl) {
+                            activeLbl.innerText = (permErr && permErr.name === 'NotAllowedError')
+                                ? "麥克風權限未開啟，請允許權限後點重置鍵重試或改用打字"
+                                : "無法開啟麥克風裝置，請點重置鍵重試或改用打字作答";
+                        }
+                        enterMicCooldown();
+                        return;
+                    }
+                }
+
+                // 播放中又被插隊：放棄啟動
+                if (audioPlaybackBusy) {
+                    releaseActiveMicStream();
+                    if (activeLbl) activeLbl.innerText = "請等題目音播放完畢再錄音";
+                    enterMicCooldown();
+                    return;
+                }
+
+                var ok = initSpeechRecognition();
+                if (ok && recognition) {
+                    setRecordingVisualState(true);
+                    micTrackLive = true;
+                    setMicState(MIC_RECORDING);
+                    if (activeLbl) activeLbl.innerText = "麥克風已啟動，請開始發音...";
+                    try {
+                        recognition.start();
+                    } catch (startErr) {
+                        console.warn("recognition.start 失敗:", startErr);
+                        setMicTroubleState(true);
+                        stopSpeechRecognition();
+                        if (activeLbl) activeLbl.innerText = "無法開始辨識，請稍候再點一次錄音";
+                        return;
+                    }
+
+                    var startedRec = recognition;
+                    setTimeout(function () {
+                        if (recognition === startedRec && isStartingRecording) {
+                            setMicTroubleState(true);
+                            stopSpeechRecognition();
+                            var l = getActiveRecognizedLbl();
+                            if (l) l.innerText = "麥克風啟動逾時，請確認已允許麥克風權限後再試一次";
+                        }
+                    }, 8000);
+                } else {
+                    isStartingRecording = false;
+                    releaseActiveMicStream();
+                    setMicTroubleState(true);
+                    enterMicCooldown();
+                }
+            } catch (err) {
+                console.warn("切換錄音異常:", err);
+                setMicTroubleState(true);
+                stopSpeechRecognition();
+                var activeLbl2 = getActiveRecognizedLbl();
+                if (activeLbl2) activeLbl2.innerText = "無法啟動麥克風，請點擊右側重置鍵後再試";
+            } finally {
+                setTimeout(function () { isToggling = false; }, 400);
+            }
         }
 
