@@ -332,7 +332,7 @@
                     <span class="ld-route-ico" style="background: var(--duo-orange);"><i class="fa-solid fa-bolt"></i></span>
                     <span>
                         <div class="ld-route-name" id="ld-route-direct-name">直接挑戰</div>
-                        <div class="ld-route-desc">跳過熱身直接考，會的直接跳級<br>適合複習｜約 3 分鐘</div>
+                        <div class="ld-route-desc">跳過熱身，只考第 3 階，每題一次<br>答錯不再出現｜約 3 分鐘</div>
                     </span>
                 </button>
             </div>
@@ -367,17 +367,26 @@
         <div class="custom-modal-card" style="padding: 22px 18px;">
             <div class="close-icon-circle" onclick="closeModal('modal-heart-help')"><i class="fa-solid fa-xmark"></i></div>
             <div style="font-size: 2.2rem; color: #ef4444; margin-bottom: 6px;"><i class="fa-solid fa-heart"></i></div>
-            <h3 style="margin: 0 0 6px 0; font-size: 1.25rem; color: #1e293b;">愛心 <span id="heart-help-count">5</span> / 5</h3>
-            
-            <div id="heart-friend-list" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px;"></div>
+            <h3 style="margin: 0 0 6px 0; font-size: 1.25rem; color: #1e293b;">愛心 <span id="heart-help-count">3</span> / <span id="heart-help-max">3</span></h3>
+            <p id="heart-short-prompt" style="display:none; margin: 0 0 8px 0; font-size: 0.86rem; font-weight: 900; color: #ef4444;">愛心不足？向好友求助</p>
+            <p id="heart-gift-quota" style="margin: 0 0 12px 0; font-size: 0.8rem; font-weight: 800; color: #64748b;">今日已送 0 / 5｜已領 0 / 3</p>
+            <div id="heart-section-incoming" style="margin-bottom: 12px; text-align:left;">
+                <div style="font-weight:900; color:#1e293b; margin-bottom:8px;">待領取的愛心</div>
+                <div id="heart-incoming-gifts" style="display:flex;flex-direction:column;gap:8px;margin-bottom:10px;"></div>
+                <div style="font-weight:900; color:#1e293b; margin-bottom:8px;">好友的求助</div>
+                <div id="heart-incoming-requests" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+            <div id="heart-section-ask" style="margin-bottom: 12px; text-align:left;">
+                <div style="font-weight:900; color:#1e293b; margin-bottom:8px;">向好友求助</div>
+                <div id="heart-ask-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            </div>
+            <div id="heart-section-send" style="margin-bottom: 12px; text-align:left;">
+                <div style="font-weight:900; color:#1e293b; margin-bottom:8px;">送愛心給好友</div>
+                <div id="heart-send-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+            </div>
+            <div id="heart-friend-list" style="display:none;"></div>
             <button class="btn-3d btn-3d-secondary" onclick="buyHeartWithCoins()" style="width: 100%; padding: 12px;">用 1,200 金幣補 1 顆</button>
             <button class="btn-3d btn-3d-secondary" onclick="buyHeartsFullWithCoins()" style="width: 100%; padding: 12px; margin-top: 8px;">用 4,500 金幣補滿</button>
-            <button class="btn-3d btn-3d-secondary" onclick="buyShieldWithCoins()" style="width: 100%; padding: 12px; margin-top: 8px;">🛡️ 用 300 金幣買容錯護盾（持有 <span id="shield-count">0</span>）</button>
-            <button class="btn-3d btn-3d-secondary" onclick="toggleStarBadgeExchange()" style="width: 100%; padding: 12px; margin-top: 8px;">⭐ 星徽兌換，持有 <span id="star-badge-count">0</span></button>
-            <div id="star-badge-exchange" style="display:none;flex-direction:column;gap:8px;margin-top:8px;">
-                <button class="btn-3d btn-3d-secondary" onclick="exchangeStarBadges('shield')" style="width:100%;padding:12px;">換護盾（1 枚）</button>
-                <button class="btn-3d btn-3d-secondary" onclick="exchangeStarBadges('heart')" style="width:100%;padding:12px;">換愛心（3 枚）</button>
-            </div>
         </div>
     </div>
 
@@ -549,7 +558,7 @@
                     <span class="settlement-stat-val" id="lbl-settlement-global-best" style="color: #a855f7; text-align: right;">--</span>
                 </div>
                 <div id="ld-settle-extra" class="ld-settle-extra" style="display: none;"></div>
-                <button id="btn-settlement-heart-help" class="btn-3d btn-3d-secondary" onclick="openHeartHelpModal()" style="display: none; width: 100%; padding: 12px; margin-top: 10px;"><i class="fa-solid fa-heart" style="color:#ef4444;"></i> 向朋友求助愛心</button>
+                <button id="btn-settlement-heart-help" class="btn-3d btn-3d-secondary" onclick="openHeartHelpModal('ask')" style="display: none; width: 100%; padding: 12px; margin-top: 10px;"><i class="fa-solid fa-heart" style="color:#ef4444;"></i> 向朋友求助愛心</button>
             </div>
 
             <button class="btn-3d btn-3d-primary settlement-primary-btn" onclick="closeSettlementAndReturn()" style="width: 100%; font-size: 1.05rem;">
@@ -632,9 +641,9 @@
                 <i class="fa-solid fa-circle-dollar-to-slot" style="color: var(--duo-gold);"></i>
                 <span id="lbl-coins">0</span>
             </div>
-            <div class="user-meta-item" onclick="openHeartHelpModal()" style="cursor: pointer;" title="愛心">
-                <i class="fa-solid fa-heart" style="color: #ef4444;"></i>
-                <span id="lbl-hearts">5</span>
+            <div class="user-meta-item" id="btn-heart-trigger" onclick="openHeartHelpModal()" style="cursor: pointer;" title="愛心">
+                <i id="lbl-heart-icon" class="fa-solid fa-heart" style="color: #ef4444;"></i>
+                <span id="lbl-hearts">3</span>
             </div>
             <div class="user-meta-item">
                 <i class="fa-solid fa-bolt-lightning" style="color: var(--duo-purple);"></i>

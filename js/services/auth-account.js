@@ -201,7 +201,16 @@ async function verifyAndSyncUser(user, isInteractive = false) {
                     unitProgress: {},
                     friends: [],
                     completedLessons: [],
-                    modeScores: {}
+                    modeScores: {},
+                    ...(typeof buildNewAccountEconomyFields === 'function' ? buildNewAccountEconomyFields() : {
+                        coins: 100,
+                        coinEconomyV2: 1,
+                        skillV2: 1,
+                        skillScore: 100,
+                        hearts: 3,
+                        heartUpdatedAt: Date.now(),
+                        createdAt: Date.now()
+                    })
                 };
 
                 await db.collection('users').doc(currentUser.uid).set(initialData, { merge: true });

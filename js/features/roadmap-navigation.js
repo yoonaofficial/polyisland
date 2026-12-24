@@ -425,6 +425,7 @@
         function openModal(modalId) {
             const modal = byId(modalId);
             if (!modal) return;
+            if (modalId === 'modal-heart-help' && !(typeof currentUser !== 'undefined' && currentUser && window.currentUserData)) return;
             setClass(modal, 'hidden', false);
             setClass(modal, 'show', true);
         }
