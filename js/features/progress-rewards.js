@@ -231,6 +231,16 @@ function calcUnifiedChallengeXp(N, firstMid, firstHigh, retryMid, wrongCount, st
     if (stars === 3) xp += (8 * N);
     return xp;
 }
+function calcDirectChallengeXp(N, firstHigh, wrongCount, stars) {
+    // 過渡：直接挑戰只考第 3 階。第 3 階首次答對沿用既有高階權重 20，
+    // 並補回改版前首通也會拿到的第 2 階權重 10，避免完美一場比改版前少。
+    // 重打仍由呼叫端用 bestChallengeXp 補差額，不另做公式。
+    const high = Math.max(0, Number(firstHigh) || 0);
+    return calcUnifiedChallengeXp(N, high, high, 0, wrongCount, stars);
+}
+function grantDirectChallengeXp(runXp, prevBestChallengeXp) {
+    return Math.max(0, (Number(runXp) || 0) - (Number(prevBestChallengeXp) || 0));
+}
 
 function calcUnifiedPracticeXp(N, pMid, pHigh, pRetryOrHint, priorRuns) {
     let raw = 0;

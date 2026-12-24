@@ -405,6 +405,32 @@ async function runLadderTests() {
   }
 }
 
+async function runDirectXpTests() {
+  const ctx = loadGameContext();
+  const beforePerfect10 = ctx.calcUnifiedChallengeXp(10, 10, 10, 0, 0, 3);
+  assert(beforePerfect10 === 430, `改版前 10 題完美直接挑戰應為 430 XP，實際 ${beforePerfect10}`);
+
+  const perfect = await playAllCorrect(loadGameContext(), { n: 10, route: 'direct' });
+  const perfectXp = ctx.calcDirectChallengeXp(10, perfect.firstPassHigh, 0, perfect.stars);
+  assert(perfect.stars === 3 && perfect.firstPassHigh === 10, '10 題完美直接挑戰應為 3 星且第 3 階全對');
+  assert(perfectXp === 430, `10 題完美直接挑戰過渡 XP 應維持 430，實際 ${perfectXp}`);
+  assert(perfectXp >= beforePerfect10, '完美直接挑戰 XP 不可低於改版前');
+  assert(ctx.grantDirectChallengeXp(perfectXp, 0) === 430, '首次完美通關應實發 430 XP');
+
+  const partialCtx = loadGameContext();
+  const partial = await playAllCorrect(partialCtx, { n: 10, route: 'direct', failFirst: true });
+  const partialXp = ctx.calcDirectChallengeXp(10, partial.firstPassHigh, 1, partial.stars);
+  assert(partial.firstPassHigh === 9 && partial.stars === 2, `10 題錯 1 題應為 9/10 與 2 星，實際 high=${partial.firstPassHigh} stars=${partial.stars}`);
+  assert(partialXp === 270, `10 題錯 1 題過渡 XP 應為 9×30＝270，實際 ${partialXp}`);
+  assert(partialXp > 0, '部分答對的直接挑戰 XP 不可為 0');
+
+  const replay = await playAllCorrect(loadGameContext(), { n: 10, route: 'direct', mastered: true });
+  const replayXp = ctx.calcDirectChallengeXp(10, replay.firstPassHigh, 0, replay.stars);
+  assert(replay.stars === 3 && replayXp === 430, `熟練重打完美場次仍應算出 430 XP，實際 ${replayXp}`);
+  assert(ctx.grantDirectChallengeXp(replayXp, 430) === 0, '熟練重打若已拿過 430，補差額應為 0');
+  assert(ctx.grantDirectChallengeXp(replayXp, 350) === 80, '若先前最佳只有 350，重打完美應補 80');
+}
+
 function runEconomyTests() {
   const ctx = loadGameContext({
     userData: { coins: 200 },
@@ -461,10 +487,12 @@ function runEconomyTests() {
   assert(/HEART_SEND_DAILY_MAX = 5/.test(rewards) && /HEART_RECEIVE_DAILY_MAX = 3/.test(rewards), '送心／領心每日上限須為 5／3');
   assert(/pending_claim/.test(rewards) && /claimHeartGift/.test(rewards), '收到的愛心須由對方確認領取');
   assert(/runTransaction/.test(rewards), '領取愛心須用交易避免重複入帳');
+  assert(/calcDirectChallengeXp/.test(flow) && /grantDirectChallengeXp/.test(flow), '直接挑戰結算須走過渡 XP 與補差額');
 }
 
 async function main() {
   await runLadderTests();
+  await runDirectXpTests();
   runEconomyTests();
   if (failures.length) {
     console.error(`\nFAILED: ${failures.length} 項失敗，${passed} 項通過`);

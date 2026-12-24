@@ -240,11 +240,9 @@ async function finishCurrentChallenge() {
     // 先計算本場挑戰 XP（若為挑戰模式）
     let runChallengeXp = null;
     if (isDirect) {
-        runChallengeXp = calcUnifiedChallengeXp(
+        runChallengeXp = calcDirectChallengeXp(
             N,
-            ladderSession.firstPassMid,
             ladderSession.firstPassHigh,
-            ladderSession.retryPassMid,
             ladderSession.totalWrongCount,
             computedStars
         );
@@ -276,7 +274,7 @@ async function finishCurrentChallenge() {
 
     if (currentUser && window.currentUserData) {
         if (isDirect && runChallengeXp !== null) {
-            gainedXp = Math.max(0, runChallengeXp - (result.prevBestChallengeXp || 0));
+            gainedXp = grantDirectChallengeXp(runChallengeXp, result.prevBestChallengeXp || 0);
         } else if (isLadder && !isDirect) {
             const pRes = calcUnifiedPracticeXp(
                 N,
