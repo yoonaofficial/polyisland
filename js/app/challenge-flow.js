@@ -86,6 +86,8 @@ async function triggerBottomGrammarAction() {
     currentConfig.mode = 'grammar';
     currentConfig.unit_id = getItemField(matchGrammar, 'unit_id') || currentConfig.unit_id;
     currentConfig.lesson = getItemField(matchGrammar, 'lesson') || currentConfig.lesson;
+    window.__challengeRunId = `grammar_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    if (typeof resetExclusiveSettlements === 'function') resetExclusiveSettlements();
     challengeSessionStartTime = Date.now();
     startActiveTimeTracking();
     isIdlePaused = false; resetIdleTimer();
@@ -205,7 +207,15 @@ function markQuestionAnswered(qIndex) {
     }
 }
 
+function setFinishButtonsDisabled(disabled) {
+    if (!__finishButtons) __finishButtons = Array.from(document.querySelectorAll('.btn-finish-challenge'));
+    __finishButtons.forEach(btn => { btn.disabled = !!disabled; });
+}
+
 async function finishCurrentChallenge() {
+    const runId = window.__challengeRunId || 'none';
+    if (typeof beginExclusiveSettlement === 'function' && !beginExclusiveSettlement('challenge', runId)) return;
+    setFinishButtonsDisabled(true);
     clearIdleTimer(); stopSpeechRecognition(); stopChallengeTimer();
 
     const isLadder = ladderSession.active;
@@ -337,6 +347,8 @@ async function finishCurrentChallenge() {
 }
 
 async function finishGrammarTask() {
+    const runId = window.__challengeRunId || 'grammar';
+    if (typeof beginExclusiveSettlement === 'function' && !beginExclusiveSettlement('grammar', runId)) return;
     clearIdleTimer(); stopSpeechRecognition(); stopChallengeTimer();
     await recordSessionFocusTime();
     if (currentUser && window.currentUserData) await processDailyCheckIn(currentUser, window.currentUserData);
@@ -374,6 +386,9 @@ async function selectLessonAndMode(lesson, mode) {
     catch (error) { console.error(error); alert('關卡載入失敗，請確認網路後再試一次。'); return; }
     stopSpeechRecognition(); stopChallengeTimer(); revokeUserAudioUrl();
     currentConfig.lesson = lesson; currentConfig.mode = mode;
+    window.__challengeRunId = `run_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    if (typeof resetExclusiveSettlements === 'function') resetExclusiveSettlements();
+    setFinishButtonsDisabled(false);
     resetChallengeProgress();
     challengeSessionStartTime = Date.now();
     startActiveTimeTracking();

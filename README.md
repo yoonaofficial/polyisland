@@ -54,9 +54,12 @@ tools/check-project.mjs            語法、引用、onclick 入口檢查
 
 ```bash
 node tools/check-project.mjs
+node tools/test-s01-s02.mjs
 ```
 
 它會檢查 JS 語法、`index.html` 與延遲載入清單的檔案引用、HTML `onclick` 是否找得到對應函式，並列出首屏/延遲載入大小。缺少引用檔案時會顯示警告，不會假裝通過。
+
+`node tools/test-s01-s02.mjs` 會用實際 ladder／金幣腳本，回歸 1／8／10／13／16 題的標準路線、直接挑戰與熟練重打，以及新帳號金幣遷移與結算防重入。
 
 ## 重要約定
 

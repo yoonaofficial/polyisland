@@ -359,7 +359,10 @@ const COIN_REWARD_BY_STARS = { practice: [0, 20, 30, 50], entry: [0, 30, 50, 80]
 const COIN_ENTRY_COST   = { practice: 0, entry: 0, timed: 0, ladder: 0, ladderd: 0 };
 const STARTING_COINS = 100;
 const GRAMMAR_TASK_COIN_REWARD = 50;
+// 金幣 V2（起始 100、舊餘額 ×10）於 2026-12-20 00:03:18 +08:00 上線。
+const COIN_ECONOMY_V2_CUTOVER_MS = Date.parse('2026-12-20T00:03:18+08:00');
 let lastEntryCoinCost = 0;
+const __settlementLocks = new Set();
 
 function showCoinToast(message) {
     let el = byId('coin-toast');
@@ -374,6 +377,66 @@ function calcPassCoins(type, stars, priorPassCount) {
     if (priorPassCount > 0) return 10;
     const arr = COIN_REWARD_BY_STARS[type] || COIN_REWARD_BY_STARS.practice;
     return arr[Math.max(0, Math.min(3, stars))] || 0;
+}
+function readTimestampMs(value) {
+    if (value == null || value === '') return null;
+    if (typeof value === 'number' && isFinite(value)) return value;
+    if (typeof value === 'string') {
+        const parsed = Date.parse(value);
+        return isFinite(parsed) ? parsed : null;
+    }
+    if (typeof value.toMillis === 'function') {
+        try { return value.toMillis(); } catch (e) { return null; }
+    }
+    if (typeof value.seconds === 'number') return value.seconds * 1000;
+    return null;
+}
+function readAccountCreatedAtMs(ud, authUser) {
+    const fromDoc = readTimestampMs(ud && (ud.createdAt || ud.createdAtMs));
+    if (fromDoc != null) return fromDoc;
+    const meta = authUser && authUser.metadata && authUser.metadata.creationTime;
+    return readTimestampMs(meta);
+}
+function isLegacyCoinAccount(ud, createdAtMs) {
+    if (!ud || ud.coinEconomyV2) return false;
+    if (createdAtMs == null) return false;
+    return createdAtMs < COIN_ECONOMY_V2_CUTOVER_MS;
+}
+function computeCoinEconomyMigration(ud, createdAtMs) {
+    if (!ud) return { changed: false, coins: STARTING_COINS, coinEconomyV2: 1, multiplied: false, legacy: false };
+    if (ud.coinEconomyV2) {
+        const coins = (typeof ud.coins === 'number' && isFinite(ud.coins)) ? ud.coins : STARTING_COINS;
+        return { changed: false, coins: coins, coinEconomyV2: 1, multiplied: false, legacy: false };
+    }
+    const coinsMissing = typeof ud.coins !== 'number' || !isFinite(ud.coins);
+    const legacy = isLegacyCoinAccount(ud, createdAtMs);
+    let coins = coinsMissing ? STARTING_COINS : ud.coins;
+    let multiplied = false;
+    if (legacy && !coinsMissing) {
+        coins = ud.coins * 10;
+        multiplied = true;
+    }
+    return { changed: true, coins: coins, coinEconomyV2: 1, multiplied: multiplied, legacy: legacy };
+}
+function beginExclusiveSettlement(kind, runId) {
+    const key = `${kind || 'settle'}:${runId || window.__challengeRunId || 'none'}`;
+    if (__settlementLocks.has(key)) return false;
+    __settlementLocks.add(key);
+    return true;
+}
+function resetExclusiveSettlements() {
+    [...__settlementLocks].forEach(key => {
+        if (key.startsWith('challenge:') || key.startsWith('grammar:')) __settlementLocks.delete(key);
+    });
+}
+function buildNewAccountEconomyFields() {
+    return {
+        coins: STARTING_COINS,
+        coinEconomyV2: 1,
+        skillV2: 1,
+        skillScore: 100,
+        createdAt: Date.now()
+    };
 }
 async function ensureCoinEconomyMigration() {
     const ud = window.currentUserData;
@@ -400,9 +463,10 @@ async function ensureCoinEconomyMigration() {
         if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ skillScore: getSkillScore(ud), skillV2: 1, skillByLesson: ud.skillByLesson || {}, badgeLevel: ud.badgeLevel }, { merge: true }); } catch (e) {} }
     }
     if (!ud.coinEconomyV2) {
+        const createdAtMs = readAccountCreatedAtMs(ud, typeof currentUser !== 'undefined' ? currentUser : null);
+        const plan = computeCoinEconomyMigration(ud, createdAtMs);
         ud.coinEconomyV2 = 1;
-        if (typeof ud.coins === 'number' && isFinite(ud.coins)) ud.coins = ud.coins * 10;
-        else ud.coins = STARTING_COINS;
+        ud.coins = plan.coins;
         updateCoinDisplay();
         if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ coins: ud.coins, coinEconomyV2: 1 }, { merge: true }); } catch (e) { console.warn('金幣遷移同步失敗', e); } }
     }
@@ -495,36 +559,18 @@ async function buyHeartsFullWithCoins() {
     await addCoins(-HEART_FULL_PRICE); await setHearts(HEART_MAX); openHeartHelpModal();
 }
 function getShields() { return (window.currentUserData && window.currentUserData.shields) || 0; }
-function getStarBadges() { return (window.currentUserData && window.currentUserData.starBadges) || 0; }
+function getStarBadges() { return 0; }
 async function persistEconomyExtras() {
-    const ud = window.currentUserData; if (!ud) return;
-    const sc = byId('shield-count'); if (sc) sc.innerText = getShields();
-    const bc = byId('star-badge-count'); if (bc) bc.innerText = getStarBadges();
-    if (currentUser) { try { await db.collection('users').doc(currentUser.uid).set({ shields: getShields(), starBadges: getStarBadges() }, { merge: true }); } catch (e) { console.warn('護盾/星徽同步失敗', e); } }
+    // 護盾與星徽已下架；既有欄位保留不讀寫，避免對正式資料做破壞性遷移。
 }
 async function buyShieldWithCoins() {
-    if (!confirm('用 300 金幣買 1 個容錯護盾？')) return;
-    if (getUserCoins() < 300) { showCoinToast('金幣不足，護盾需要 300 金幣'); return; }
-    await addCoins(-300); window.currentUserData.shields = getShields() + 1; await persistEconomyExtras(); showCoinToast('🛡️ 已購買容錯護盾');
+    showCoinToast('容錯護盾已停止販售');
 }
-function toggleStarBadgeExchange() {
-    const box = byId('star-badge-exchange');
-    if (box) box.style.display = box.style.display === 'none' ? 'flex' : 'none';
+function toggleStarBadgeExchange() {}
+async function exchangeStarBadges() {
+    showCoinToast('星徽已下架，無法再兌換');
 }
-async function exchangeStarBadges(kind) {
-    const badges = getStarBadges();
-    if (kind === 'heart' && badges >= 3 && confirm('用 3 枚星徽換 1 顆愛心？')) {
-        window.currentUserData.starBadges = badges - 3; await setHearts(Math.min(HEART_MAX, getHearts() + 1));
-    } else if (kind === 'shield' && badges >= 1 && confirm('用 1 枚星徽換 1 個容錯護盾？')) {
-        window.currentUserData.starBadges = badges - 1; window.currentUserData.shields = getShields() + 1;
-    } else { showCoinToast('星徽不足：直接挑戰 3 星可獲得'); return; }
-    await persistEconomyExtras(); showCoinToast('⭐ 兌換完成');
-}
-async function awardStarBadge(reason) {
-    if (!window.currentUserData) return;
-    window.currentUserData.starBadges = getStarBadges() + 1;
-    await persistEconomyExtras(); showCoinToast(`⭐ 獲得星徽（${reason}）`);
-}
+async function awardStarBadge() {}
 async function openHeartHelpModal() {
     updateHeartDisplay();
     const list = byId('heart-friend-list');
@@ -554,9 +600,9 @@ async function checkHeartRequests() {
         const snap = await db.collection('heartRequests').where('toUid', '==', currentUser.uid).where('status', '==', 'pending').get();
         if (!snap.empty) {
             const doc = snap.docs[0]; const req = doc.data();
-            if (confirm(`${req.fromName || '朋友'} 需要 1 顆愛心，要送出嗎？送出可得 +50 金幣`)) {
+            if (confirm(`${req.fromName || '朋友'} 需要 1 顆愛心，要送出嗎？`)) {
                 await doc.ref.set({ status: 'sent', sentAt: Date.now() }, { merge: true });
-                await addCoins(50); showCoinToast('愛心已送出，+50 金幣');
+                showCoinToast('愛心已送出');
             } else await doc.ref.set({ status: 'declined', declinedAt: Date.now() }, { merge: true });
         }
     } catch (e) { console.warn('檢查愛心請求失敗', e); }
@@ -667,6 +713,7 @@ async function claimDailyLoginBonus() {
     if (!currentUser || !window.currentUserData) return;
     const loginModal = byId('login-modal');
     if (loginModal && loginModal.classList.contains('show')) { setTimeout(() => claimDailyLoginBonus(), 1200); return; }
+    if (!beginExclusiveSettlement('daily-login', getDailyResetDateString())) return;
     const st = getDailyTasksState(); if (st.loginClaimed) { updateDailyTaskBadge(); return; }
     st.loginClaimed = true; await addCoins(DAILY_LOGIN_COINS); await persistDailyTasks();
     const streak = Number(window.currentUserData.streakDays) || 0; const next = getNextStreakMilestone(streak);
@@ -679,6 +726,8 @@ async function claimDailyTask(id) {
     let reward = 0;
     if (id === 'chest') { if (!DAILY_TASKS.every(t => isDailyTaskDone(st, t))) return; reward = DAILY_CHEST_COINS; }
     else { const t = DAILY_TASKS.find(x => x.id === id); if (!t || !isDailyTaskDone(st, t)) return; reward = t.reward; }
+    if (!beginExclusiveSettlement('daily-task', `${st.date}:${id}`)) return;
+    if (st.claimed[id]) return;
     st.claimed[id] = true; await addCoins(reward); await persistDailyTasks();
     showCoinToast(`🎉 領取成功 +${reward} 金幣`); renderDailyTasksModal(); updateDailyTaskBadge();
 }
