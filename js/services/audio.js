@@ -128,31 +128,19 @@
                         lastTTSCancelAt = Date.now();
                     } catch (e) {}
                 }
+                // 注意：若正要開始新的播放，playAudioOrTTS 會立刻再 set true
+                // 僅在外部單純 stop 時解除鎖；新播放會重新上鎖
+                if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(false);
             }
 
             /**
              * 關鍵核心音訊播放函式 playAudioOrTTS
              * 優先播放音訊檔案 (音訊 URL)，若網址無效、空值或播放失敗則自動降級為標準 TTS 語音朗讀
              */
-
-            function __micReleaseDelayMs() {
-                try {
-                    if (typeof micCooldownRemaining === 'function') {
-                        const left = micCooldownRemaining();
-                        if (left > 0) return left + 40;
-                    }
-                } catch (e) {}
-                const ua = navigator.userAgent || '';
-                const safariLike = (/Safari/.test(ua) && !/Chrome|CriOS|FxiOS|EdgiOS|Android/.test(ua))
-                    || /iPad|iPhone|iPod/.test(ua);
-                return safariLike ? 220 : 0;
-            }
-
             function playAudioOrTTS(audioUrl, fallbackText, rate = 0.85) {
-                if (typeof stopSpeechRecognition === 'function') {
-                    try { stopSpeechRecognition(); } catch (e) {}
-                }
+                try { stopSpeechRecognition(); } catch (e) {}
                 stopAllAudioPlayback();
+                if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
 
                 const cleanUrl = (audioUrl || '').trim();
                 const isValidAudioUrl = cleanUrl && (
@@ -184,6 +172,7 @@
                             if (currentAudioInstance === audio) {
                                 currentAudioInstance = null;
                             }
+                            if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(false);
                         };
                         audio.onerror = triggerFallback;
 
@@ -200,18 +189,13 @@
                             clearTimeout(stallTimer);
                         }, { once: true });
 
-                        const runPlay = () => {
-                            const playPromise = audio.play();
-                            if (playPromise !== undefined && typeof playPromise.catch === 'function') {
-                                playPromise.catch((err) => {
-                                    console.warn("音訊檔案播放受阻或載入失敗，自動切換至 TTS 語音朗讀:", err);
-                                    triggerFallback();
-                                });
-                            }
-                        };
-                        const delayMs = __micReleaseDelayMs();
-                        if (delayMs > 0) setTimeout(runPlay, delayMs);
-                        else runPlay();
+                        const playPromise = audio.play();
+                        if (playPromise !== undefined && typeof playPromise.catch === 'function') {
+                            playPromise.catch((err) => {
+                                console.warn("音訊檔案播放受阻或載入失敗，自動切換至 TTS 語音朗讀:", err);
+                                triggerFallback();
+                            });
+                        }
                     } catch (e) {
                         console.warn("建立 Audio 物件失敗，降級 TTS:", e);
                         speakTTS(fallbackText, rate);
@@ -238,9 +222,8 @@
         function speakTTS(text, rate = 0.85) {
             const cleanText = (text || '').trim();
             if (!cleanText) return;
-            if (typeof stopSpeechRecognition === 'function') {
-                try { stopSpeechRecognition(); } catch (e) {}
-            }
+            try { stopSpeechRecognition(); } catch (e) {}
+            if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
             if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
 
             if (currentAudioInstance) {
@@ -271,6 +254,7 @@
             activeSpeechUtterance = utterance;
             utterance.onend = () => {
                 if (activeSpeechUtterance === utterance) activeSpeechUtterance = null;
+                if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(false);
             };
             utterance.onerror = (ev) => {
                 const code = ev && ev.error;
@@ -302,7 +286,7 @@
                 }
             };
 
-            // 決定要等多久再朗讀：剛 cancel 過、或剛釋放麥克風，就先等一下，避免語音被吞掉（Safari 更敏感）
+            // 決定要等多久再朗讀：剛 cancel 過（或現在正在朗讀）就先等一下，避免語音被吞掉
             let waitMs = 0;
             try {
                 if (synth.speaking || synth.pending) {
@@ -312,9 +296,6 @@
                 } else {
                     const sinceCancel = Date.now() - lastTTSCancelAt;
                     if (sinceCancel < 150) waitMs = 150 - sinceCancel;
-                }
-                if (typeof __micReleaseDelayMs === 'function') {
-                    waitMs = Math.max(waitMs, __micReleaseDelayMs());
                 }
             } catch (e) {}
 
