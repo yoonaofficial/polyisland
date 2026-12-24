@@ -2966,3 +2966,42 @@ html.is-keyboard-open #step-grammar.active .block-action-parallel-row {
   height: var(--poly-btn-h, 48px) !important;
   z-index: 95 !important;
 }
+
+
+/* ===== 句子跟讀／單字跟讀／對話：共用左下角語音⇄打字鍵 ===== */
+.act-toggle-spacer {
+    flex: 0 0 var(--level-btn-h, 54px);
+    width: var(--level-btn-h, 54px);
+    height: var(--level-btn-h, 54px);
+    visibility: hidden;
+    pointer-events: none;
+}
+#btn-global-answer-mode-toggle.global-answer-mode-toggle {
+    position: fixed;
+    left: max(12px, env(safe-area-inset-left, 0px));
+    bottom: max(12px, env(safe-area-inset-bottom, 0px));
+    z-index: 1200;
+    width: var(--level-btn-h, 54px);
+    height: var(--level-btn-h, 54px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+    border: 2px solid #e2e8f0;
+    border-bottom-width: 4px;
+    background: #fff;
+    color: #334155;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+    cursor: pointer;
+    padding: 0;
+}
+#btn-global-answer-mode-toggle.global-answer-mode-toggle .lbl-answer-mode-toggle {
+    display: none;
+}
+#btn-global-answer-mode-toggle.global-answer-mode-toggle:active {
+    transform: translateY(2px);
+    border-bottom-width: 2px;
+}
+html.is-keyboard-open #btn-global-answer-mode-toggle.global-answer-mode-toggle {
+    bottom: max(12px, calc(var(--kb-offset, 0px) + 8px));
+}
