@@ -230,21 +230,18 @@
                 }
             }
 
+        // 【修改 1】安全停止錄音備份，避免 mediaRecorder 提前變 null 導致報錯
         function stopMediaRecording() {
             if (mediaRecorder) {
-                if (mediaRecorder.state && mediaRecorder.state !== 'inactive') {
-                    try { mediaRecorder.stop(); } catch (e) {}
-                }
-                if (mediaRecorder.stream) {
+                const recorderToStop = mediaRecorder;
+                mediaRecorder = null; // 先解除全域參照，防止重複觸發
+                if (recorderToStop.state && recorderToStop.state !== 'inactive') {
                     try {
-                        mediaRecorder.stream.getTracks().forEach(track => {
-                            track.onended = null;
-                            track.stop();
-                            track.enabled = false;
-                        });
-                    } catch (e) {}
+                        recorderToStop.stop();
+                    } catch (e) {
+                        console.warn("停止 MediaRecorder 失敗:", e);
+                    }
                 }
-                mediaRecorder = null;
             }
             releaseActiveMicStream();
         }
@@ -499,74 +496,68 @@
             return bestRes;
         }
 
-        function getSupportedMimeType() {
-            if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== 'function') {
-                return '';
-            }
-            const types = ['audio/mp4', 'audio/aac', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/ogg'];
-            for (const t of types) {
-                if (MediaRecorder.isTypeSupported(t)) return t;
-            }
-            return '';
-        }
-
-        async function startMediaRecording() {
+        // 【修改 2】直接共用已取得的麥克風串流 (existingStream)，不再重複呼叫 getUserMedia
+        function startMediaRecording(existingStream) {
             recordedAudioChunks = [];
             revokeUserAudioUrl();
 
-            if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-                return;
-            }
-            if (!window.MediaRecorder) {
+            if (!window.MediaRecorder || !existingStream) {
                 return;
             }
 
             try {
-                const stream = await navigator.mediaDevices.getUserMedia({
-                    audio: {
-                        echoCancellation: true,
-                        noiseSuppression: true,
-                        autoGainControl: true
-                    }
-                });
+                // iOS Safari 優先使用 audio/mp4，Chrome 優先使用 audio/webm
+                const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                              (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+                const candidateTypes = isIOS
+                    ? ['audio/mp4', 'audio/aac', 'audio/webm']
+                    : ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg;codecs=opus'];
 
-                if (!isRecording) {
-                    stream.getTracks().forEach(track => track.stop());
-                    return;
+                let selectedMime = '';
+                if (typeof MediaRecorder.isTypeSupported === 'function') {
+                    for (const t of candidateTypes) {
+                        if (MediaRecorder.isTypeSupported(t)) {
+                            selectedMime = t;
+                            break;
+                        }
+                    }
                 }
 
-                const mimeType = getSupportedMimeType();
-                const options = mimeType ? { mimeType } : {};
+                const options = selectedMime ? { mimeType: selectedMime } : {};
+                const recorder = new MediaRecorder(existingStream, options);
+                mediaRecorder = recorder;
 
-                mediaRecorder = new MediaRecorder(stream, options);
-                mediaRecorder.ondataavailable = (e) => {
-                    if (e.data && e.data.size > 0) recordedAudioChunks.push(e.data);
+                recorder.ondataavailable = (e) => {
+                    if (e.data && e.data.size > 0) {
+                        recordedAudioChunks.push(e.data);
+                    }
                 };
 
-                mediaRecorder.onstop = () => {
+                recorder.onstop = () => {
+                    // 使用區域變數 recorder，確保不會因為全域 mediaRecorder 變 null 而報錯
                     if (recordedAudioChunks.length > 0) {
-                        const finalMime = mediaRecorder.mimeType || mimeType || 'audio/mp4';
+                        const finalMime = recorder.mimeType || selectedMime || (isIOS ? 'audio/mp4' : 'audio/webm');
                         const audioBlob = new Blob(recordedAudioChunks, { type: finalMime });
                         revokeUserAudioUrl();
                         userRecordedAudioUrl = URL.createObjectURL(audioBlob);
 
                         const isWord = (currentConfig.mode === 'word_shadow');
-                        const evalBtn = isWord ? document.getElementById('btn-word-shadow-submit-speech-eval') : 
+                        const evalBtn = isWord ? document.getElementById('btn-word-shadow-submit-speech-eval') :
                                         (currentConfig.mode === 'sentence_chat') ? document.getElementById('btn-chat-submit-speech-eval') :
                                         document.getElementById('btn-submit-speech-eval');
                         if (evalBtn && lastRecognizedSpeechText) evalBtn.style.display = 'block';
                     }
-                    if (mediaRecorder && mediaRecorder.stream) {
-                        mediaRecorder.stream.getTracks().forEach(track => {
-                            track.stop();
-                            track.enabled = false;
-                        });
-                    }
-                    mediaRecorder = null;
+                    recordedAudioChunks = [];
                 };
-                mediaRecorder.start(200);
+
+                recorder.onerror = (err) => {
+                    console.warn("MediaRecorder 錄音過程發生錯誤:", err);
+                };
+
+                // 不傳入固定 timeslice，避免部分 iOS Safari 版本切塊失敗
+                recorder.start();
             } catch (err) {
-                console.warn("無法取得麥克風音訊進行錄音備份：", err);
+                console.warn("啟動 MediaRecorder 備份失敗（不影響語音辨識）:", err);
             }
         }
 
@@ -1016,11 +1007,9 @@
 
 
         /**
-         * 三模式統一入口：單字跟讀 / 句子跟讀 / 對話 都呼叫此函式
-         * 狀態機防呆：播放中、啟動中、停止中、冷卻中不可開始錄音
+         * 【修改 3】三模式統一入口：整合單一麥克風串流，同時啟動語音辨識與錄音備份
          */
         async function requestToggleRecording() {
-            // 停止中不接受操作
             if (micState === MIC_STOPPING) return;
 
             // 已在錄音 → 停止
@@ -1052,6 +1041,7 @@
                 var activeLbl = getActiveRecognizedLbl();
                 if (activeLbl) activeLbl.innerText = "正在啟動麥克風...";
 
+                // 1. 取得唯一一條麥克風串流（供 MediaRecorder 錄音備份與確認硬體權限）
                 if (navigator.mediaDevices && typeof navigator.mediaDevices.getUserMedia === 'function') {
                     try {
                         releaseActiveMicStream();
@@ -1110,12 +1100,19 @@
                     return;
                 }
 
+                // 2. 初始化語音辨識
                 var ok = initSpeechRecognition();
                 if (ok && recognition) {
                     setRecordingVisualState(true);
                     micTrackLive = true;
                     setMicState(MIC_RECORDING);
                     if (activeLbl) activeLbl.innerText = "麥克風已啟動，請開始發音...";
+
+                    // 3. 同步啟動錄音備份（直接傳入同一條 micStreamActive，不重複開麥克風）
+                    if (micStreamActive) {
+                        startMediaRecording(micStreamActive);
+                    }
+
                     try {
                         recognition.start();
                     } catch (startErr) {
@@ -1151,4 +1148,3 @@
                 setTimeout(function () { isToggling = false; }, 400);
             }
         }
-
