@@ -3265,3 +3265,12 @@ html.is-keyboard-open #step-quiz-sentence-chat.active .sl-card.is-question-scrol
 html.is-keyboard-open .shadow-layout.active .sl-card.is-question-scroll > * {
     flex-shrink: 0 !important;
 }
+body[data-answer-mode="type"] .shadow-layout .ans-row.is-answered > .result-box {
+    position: relative !important;
+    inset: auto !important;
+    margin: 0 0 4px 0 !important;
+}
+body[data-answer-mode="type"] .shadow-layout .ans-row.is-answered > .answer-typing-box {
+    position: relative !important;
+    display: flex !important;
+}

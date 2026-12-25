@@ -284,7 +284,7 @@
                 return;
             }
             if (inputElem) { inputElem.disabled = true; inputElem.blur(); }
-            if (inputElem) { inputElem.disabled = false; if (typeof keepTypingFocus === 'function') keepTypingFocus(); }
+            if (inputElem) { inputElem.disabled = false; if (typeof lockTypingAfterAnswer === 'function') lockTypingAfterAnswer(); if (typeof keepTypingFocus === 'function') keepTypingFocus(); }
             const typeSubmitBtn = byId('btn-submit-word-choice-typed');
             if (typeSubmitBtn) typeSubmitBtn.disabled = true;
 
@@ -398,7 +398,8 @@
         }
 
         function nextWordQuestion() { 
-            if (typeof keepTypingFocus === 'function') keepTypingFocus();
+            if (typeof prepareTypingBoxForNext === 'function') prepareTypingBoxForNext();
+            else if (typeof keepTypingFocus === 'function') keepTypingFocus();
             if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
             if (ladderSession.active) return ladderAdvance();
             if (typeof lockNextButtonsForAdvance === 'function' && !lockNextButtonsForAdvance()) return;

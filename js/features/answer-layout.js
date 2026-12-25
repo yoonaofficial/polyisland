@@ -159,7 +159,8 @@
                 if (rec) setClass(meta.ansRow, 'is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
             }
             if (meta.typingBox) {
-                setDisplay(meta.typingBox, answered ? 'none' : 'flex');
+                const keepTyping = document.body.dataset.answerMode === 'type';
+                setDisplay(meta.typingBox, answered && !keepTyping ? 'none' : 'flex');
             }
             const micGroup = meta.ansRow ? meta.ansRow.querySelector('.ans-mic') : null;
             if (micGroup) {
@@ -237,7 +238,7 @@
             };
             __answerModeEls.boxes.forEach(box => {
                 const answered = !!box.closest('.ans-row')?.classList.contains('is-answered');
-                setDisplay(box, answered ? 'none' : 'flex');
+                setDisplay(box, answered && answerInputMode !== 'type' ? 'none' : 'flex');
                 const input = box.querySelector('.answer-typing-input');
                 if (input && input.value) input.value = '';
             });
@@ -355,7 +356,10 @@
 
             // 送出後輸入框由「辨識結果」取代（同一個位置）
             if (answerInputMode !== 'type' && input) { input.blur(); }   // 語音模式維持原本收起鍵盤
-            else keepTypingFocus();
+            else {
+                lockTypingAfterAnswer();
+                keepTypingFocus();
+            }
             syncMicButtonsForAnswerMode();
         }
 
@@ -375,6 +379,27 @@
             if (!input || input.disabled) return;
             try { input.focus({ preventScroll: true }); } catch (e) { try { input.focus(); } catch (e2) {} }
         }
+
+        let typingLockedAfterAnswer = false;
+
+        function lockTypingAfterAnswer() {
+            typingLockedAfterAnswer = true;
+        }
+
+        function prepareTypingBoxForNext() {
+            typingLockedAfterAnswer = false;
+            document.querySelectorAll('.answer-typing-box').forEach(box => { box.style.display = 'flex'; });
+            document.querySelectorAll('.ans-row.is-answered, .act-row.is-answered').forEach(el => el.classList.remove('is-answered'));
+            keepTypingFocus();
+        }
+
+        document.addEventListener('beforeinput', (e) => {
+            if (!typingLockedAfterAnswer) return;
+            const el = e.target;
+            if (el && el.matches && el.matches('.answer-typing-input, #input-word-choice-typed, #input-block-typed')) {
+                e.preventDefault();
+            }
+        }, true);
 
         function clearTypingInputKeepFocus() {
             const inputs = [

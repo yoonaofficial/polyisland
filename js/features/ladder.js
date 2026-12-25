@@ -763,7 +763,8 @@ function ladderStopFluencyOnSubmit() {
 function ladderAdvance() {
     const S = ladderSession;
     const c = S.current;
-    if (typeof keepTypingFocus === 'function') keepTypingFocus();
+    if (typeof prepareTypingBoxForNext === 'function') prepareTypingBoxForNext();
+    else if (typeof keepTypingFocus === 'function') keepTypingFocus();
     if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
     if (!S.active || !c || S.advanceWaiting) return;
     if (typeof lockNextButtonsForAdvance === 'function' && !lockNextButtonsForAdvance()) return;

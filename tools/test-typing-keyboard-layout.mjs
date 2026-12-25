@@ -52,6 +52,7 @@ const context = await browser.newContext({
 const page = await context.newPage();
 await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
 await page.addStyleTag({ content: '.step-page{display:none} .step-page.active{display:block}' });
+await page.addScriptTag({ path: path.join(root, 'js/core/01-performance.js') });
 await page.addScriptTag({ path: path.join(root, 'js/features/answer-layout.js') });
 
 const results = [];
@@ -399,6 +400,36 @@ if (recordH !== 56) {
   console.log('[OK] record button height', recordH);
 }
 results.push({ buttons: buttonRows });
+
+await page.setViewportSize({ width: 375, height: 812 });
+for (const type of types) {
+  await showType(type);
+  const focusCheck = await page.evaluate((type) => {
+    answerInputMode = 'type';
+    document.body.dataset.answerMode = 'type';
+    const input = document.querySelector(type.input);
+    input.focus({ preventScroll: true });
+    const pageEl = document.getElementById(type.page);
+    const score = pageEl.querySelector('.score-badge');
+    if (score) score.textContent = '答對';
+    const box = pageEl.querySelector('.result-box');
+    if (box && typeof syncResultBox === 'function') syncResultBox(box);
+    if (typeof lockTypingAfterAnswer === 'function') lockTypingAfterAnswer();
+    if (typeof keepTypingFocus === 'function') keepTypingFocus();
+    const afterSubmit = document.activeElement === input && getComputedStyle(input).display !== 'none' && input.getClientRects().length > 0;
+    if (typeof prepareTypingBoxForNext === 'function') prepareTypingBoxForNext();
+    if (typeof clearTypingInputKeepFocus === 'function') clearTypingInputKeepFocus();
+    const afterNext = document.activeElement === input && input.getClientRects().length > 0;
+    return { afterSubmit, afterNext, active: document.activeElement && (document.activeElement.id || document.activeElement.tagName) };
+  }, type);
+  if (!focusCheck.afterSubmit || !focusCheck.afterNext) {
+    failed = true;
+    console.error('[FAIL] typing focus', type.name, JSON.stringify(focusCheck));
+  } else {
+    console.log('[OK] typing focus', type.name);
+  }
+  await page.screenshot({ path: path.join(artifactDir, `focus-${type.name}.png`) });
+}
 
 fs.writeFileSync(path.join(artifactDir, 'keyboard-layout-metrics.json'), JSON.stringify(results, null, 2));
 await browser.close();
