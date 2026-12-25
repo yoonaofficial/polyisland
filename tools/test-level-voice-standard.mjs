@@ -57,7 +57,7 @@ function dummyEl(id) {
   };
 }
 
-function loadLadderContext() {
+function loadLadderContext(storedItems = null) {
   const document = {
     hidden: false,
     body: dummyEl('body'),
@@ -119,7 +119,10 @@ function loadLadderContext() {
               return {
                 doc() {
                   return {
-                    async get() { return { exists: false, data: () => ({}) }; },
+                    async get() {
+                      if (!storedItems) return { exists: false, data: () => ({}) };
+                      return { exists: true, data: () => ({ items: storedItems }) };
+                    },
                     async set() { return; }
                   };
                 }
@@ -154,8 +157,8 @@ function makeQuestions(n) {
   return Array.from({ length: n }, (_, i) => ({ id: `Q${i + 1}`, text: `문항${i + 1}`, zh_tw: `題${i + 1}` }));
 }
 
-async function beginStandard(n, route = 'standard') {
-  const ctx = loadLadderContext();
+async function beginStandard(n, route = 'standard', storedItems = null) {
+  const ctx = loadLadderContext(storedItems);
   const questions = makeQuestions(n);
   ctx.questions = questions;
   ctx.wordQuestions = questions;
@@ -316,6 +319,72 @@ async function testStandardRoute() {
   }
   assert(presented <= 12, `接近上限時單場不可超過 12 題，實際 ${presented}`);
   assert(reasked || presented === 12, '接近上限時錯題應在上限內重出，或因上限用盡而停止');
+
+  const firstPlay = await beginStandard(5, 'standard');
+  const firstOrder = [];
+  let guardFirst = 0;
+  while (firstPlay.ladderSession.active && firstPlay.ladderSession.phase === 'ladder' && firstPlay.ladderSession.current && guardFirst++ < 20) {
+    firstOrder.push(firstPlay.ladderSession.current.item.key);
+    firstPlay.ladderSession.current.passed = true;
+    firstPlay.ladderSession.current.hintUsed = false;
+    firstPlay.ladderAdvance();
+  }
+  assert(firstOrder.join(',') === 'S:Q1,S:Q2,S:Q3,S:Q4,S:Q5', `第一次遊玩應維持原順序，實際 ${firstOrder.join(',')}`);
+
+  const replay = await beginStandard(5, 'standard', {
+    'S:Q2': { lv: 2, ok: 0, w: 1, h: 0, t: Date.now() },
+    'S:Q4': { lv: 2, ok: 1, w: 0, h: 2, t: Date.now() },
+    'S:Q9': { lv: 2, ok: 0, w: 3, h: 0, t: Date.now() }
+  });
+  const replayOrder = [];
+  let guardReplay = 0;
+  while (replay.ladderSession.active && replay.ladderSession.phase === 'ladder' && replay.ladderSession.current && guardReplay++ < 20) {
+    replayOrder.push(replay.ladderSession.current.item.key);
+    replay.ladderSession.current.passed = true;
+    replay.ladderSession.current.hintUsed = false;
+    replay.ladderAdvance();
+  }
+  assert(replayOrder.join(',') === 'S:Q2,S:Q4,S:Q1,S:Q3,S:Q5', `重玩應先出先前錯題或提示題，並忽略已不在題庫的舊題，實際 ${replayOrder.join(',')}`);
+  assert(replay.__warmups[0].count === 5, '重玩熱身仍應是完整字卡');
+
+  const noneWrong = await beginStandard(4, 'standard', {
+    'S:Q1': { lv: 2, ok: 1, w: 0, h: 0, t: Date.now() },
+    'S:Q2': { lv: 2, ok: 1, w: 0, h: 0, t: Date.now() }
+  });
+  assert(noneWrong.ladderSession.current.item.key === 'S:Q1', '沒有錯題時重玩順序應維持原樣');
+
+  const overWrong = {};
+  for (let i = 1; i <= 16; i++) overWrong[`S:Q${i}`] = { lv: 2, ok: 0, w: 1, h: 0, t: Date.now() };
+  const capped = await beginStandard(16, 'standard', overWrong);
+  const cappedKeys = [];
+  let guardCap = 0;
+  while (capped.ladderSession.active && capped.ladderSession.phase === 'ladder' && capped.ladderSession.current && guardCap++ < 30) {
+    cappedKeys.push(capped.ladderSession.current.item.key);
+    capped.ladderSession.current.passed = true;
+    capped.ladderSession.current.hintUsed = false;
+    capped.ladderAdvance();
+  }
+  assert(cappedKeys.length === 12, `錯題超過上限時仍不可超過句子跟讀 12 題，實際 ${cappedKeys.length}`);
+  assert(cappedKeys.every(k => overWrong[k]), '錯題超過上限時，上限內應優先都是先前錯題');
+
+  const directReplay = await beginStandard(4, 'direct', {
+    'S:Q3': { lv: 3, ok: 0, w: 1, h: 0, t: Date.now() }
+  });
+  assert(directReplay.ladderSession.current.stage === 3, '直接挑戰重玩仍只考第 3 階');
+  assert(directReplay.ladderSession.current.item.key === 'S:Q3', '直接挑戰重玩可把先前錯題排前面，但不改每題一次規則');
+  directReplay.ladderSession.current.passed = false;
+  directReplay.ladderSession.current.hintUsed = false;
+  const directKey = directReplay.ladderSession.current.item.key;
+  directReplay.ladderAdvance();
+  let directRepeats = 0;
+  let guardDirect = 0;
+  while (directReplay.ladderSession.active && directReplay.ladderSession.phase === 'ladder' && directReplay.ladderSession.current && guardDirect++ < 10) {
+    if (directReplay.ladderSession.current.item.key === directKey) directRepeats++;
+    directReplay.ladderSession.current.passed = true;
+    directReplay.ladderSession.current.hintUsed = false;
+    directReplay.ladderAdvance();
+  }
+  assert(directRepeats === 0, '直接挑戰答錯後仍不可重出');
 }
 
 async function main() {

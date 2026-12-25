@@ -93,6 +93,18 @@ function ladderRawRows(mode, lesson, unitId) {
 }
 function ladderCoreItems() { return (ladderSession.items || []).filter(i => !i.isReview); }
 function ladderReviewItems() { return (ladderSession.items || []).filter(i => i.isReview); }
+function ladderWasWrongBefore(st) {
+    return !!(st && ((Number(st.w) || 0) > 0 || (Number(st.h) || 0) > 0));
+}
+function ladderOrderWrongFirst(items) {
+    const wrong = [];
+    const rest = [];
+    (items || []).forEach(it => {
+        if (it && !it.isReview && ladderWasWrongBefore(it.prev)) wrong.push(it);
+        else rest.push(it);
+    });
+    return wrong.concat(rest);
+}
 function ladderStandardQuestionCap(mode) {
     const key = mode || (typeof ladderSession !== 'undefined' && ladderSession.mode) || '';
     const cap = LADDER_STANDARD_QUESTION_CAP_BY_MODE[key];
@@ -501,7 +513,11 @@ async function ladderBegin() {
     });
     S.totalItems = S.items.length;
     S.items = S.items.concat(reviewItems);
-    S.mainQueue = ladderCoreItems();
+    const warmupCore = ladderCoreItems();
+    // 第 2 次以後：先前答錯或用過提示的核心題先出，其餘維持原順序。第一次沒有舊紀錄，順序不變。
+    const orderedCore = ladderOrderWrongFirst(warmupCore);
+    S.items = orderedCore.concat(ladderReviewItems());
+    S.mainQueue = orderedCore.slice();
     S.cooldownQueue = [];
     S.reviewQueue = ladderReviewItems();
     S.reviewCooldownQueue = [];
@@ -509,7 +525,7 @@ async function ladderBegin() {
     S.phase = 'ladder';
 
     const warm = (S.route === 'standard' && LADDER_WARMUP_ENABLED)
-        ? ladderCoreItems()
+        ? warmupCore
         : [];
     if (warm.length) ladderShowCardPage(warm, { mode: 'warmup', onDone: () => ladderPresentNext() });
     else ladderPresentNext();
