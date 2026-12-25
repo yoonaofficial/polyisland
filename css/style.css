@@ -3083,7 +3083,7 @@ html.is-keyboard-open .shadow-layout.active .timer-progress-wrapper {
 }
 html.is-keyboard-open .shadow-layout.active .sl-card {
     padding: 42px 14px 8px 14px !important;
-    margin: 0 0 4px 0 !important;
+    margin: 0 !important;
     min-height: 198px !important;
 }
 html.is-keyboard-open .shadow-layout.active .sl-slot-target {
@@ -3113,7 +3113,7 @@ html.is-keyboard-open #step-quiz-sentence-chat.active .ans-row {
 }
 html.is-keyboard-open #step-quiz-word-shadow.active .sl-card {
     min-height: 200px !important;
-    margin-bottom: 2px !important;
+    margin-bottom: 0 !important;
 }
 html.is-keyboard-open .shadow-layout.active .ans-row,
 html.is-keyboard-open #step-quiz-blocks.active .blk-stage {
@@ -3142,4 +3142,14 @@ html.is-keyboard-open #step-quiz-word-choice.active .wc-act-row {
 html.is-keyboard-open .custom-modal.show .custom-modal-card {
     max-height: var(--vvh, 90vh) !important;
     overflow-y: auto !important;
+}
+
+/* 送出／下一題只依 visualViewport 定位，避開底部網址列與鍵盤附件列 */
+.shadow-layout.active .act-row,
+html.is-keyboard-open .shadow-layout.active .act-row {
+    position: fixed !important;
+    top: calc(var(--vvtop, 0px) + var(--vvh, 100%) - var(--answer-btn-h, 48px) - 8px) !important;
+    bottom: auto !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
 }

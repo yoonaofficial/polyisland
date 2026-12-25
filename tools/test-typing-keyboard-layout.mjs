@@ -52,9 +52,98 @@ const context = await browser.newContext({
 const page = await context.newPage();
 await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
 await page.addStyleTag({ content: '.step-page{display:none} .step-page.active{display:block}' });
+await page.addScriptTag({ path: path.join(root, 'js/features/answer-layout.js') });
 
 const results = [];
 let failed = false;
+
+async function showType(type) {
+  await page.evaluate((type) => {
+    document.querySelectorAll('.step-page').forEach(el => {
+      el.classList.remove('active');
+      el.style.display = 'none';
+    });
+    const pageEl = document.getElementById(type.page);
+    pageEl.classList.add('active');
+    pageEl.style.display = 'block';
+    document.body.dataset.answerMode = 'type';
+    const input = document.querySelector(type.input);
+    const box = input && input.closest('.answer-typing-box, #area-word-choice-type, #area-block-type-mode');
+    if (box) box.style.display = 'flex';
+    if (input) {
+      input.style.display = 'block';
+      input.disabled = false;
+    }
+    const submit = document.querySelector(type.submit);
+    if (submit) submit.style.display = 'flex';
+    if (type.page === 'step-quiz-word-choice') {
+      pageEl.classList.add('wc-typed');
+      const choices = document.getElementById('container-word-choices');
+      if (choices) choices.style.display = 'none';
+      const area = document.getElementById('area-word-choice-type');
+      if (area) area.style.display = 'block';
+    }
+    if (type.page === 'step-quiz-blocks') {
+      const click = document.getElementById('area-block-click-mode');
+      const typed = document.getElementById('area-block-type-mode');
+      if (click) click.style.display = 'none';
+      if (typed) typed.style.display = 'block';
+    }
+    window.dispatchEvent(new Event('resize'));
+  }, type);
+}
+
+const addressCases = [
+  { name: 'address-top', closedH: 812, openH: 330 },
+  { name: 'address-bottom', closedH: 762, openH: 280 }
+];
+
+for (const address of addressCases) {
+  for (const keyboard of ['closed', 'open']) {
+    const height = keyboard === 'open' ? address.openH : address.closedH;
+    await page.setViewportSize({ width: 375, height });
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    for (const type of types) {
+      await showType(type);
+      await page.evaluate((keyboard) => {
+        document.documentElement.classList.toggle('is-keyboard-open', keyboard === 'open');
+        window.dispatchEvent(new Event('resize'));
+      }, keyboard);
+      const measured = await page.evaluate((type) => {
+        const submit = document.querySelector(type.submit);
+        const next = document.querySelector('#' + type.page + ' .btn-nav-next');
+        const vv = window.visualViewport;
+        return {
+          submitBottom: submit.getBoundingClientRect().bottom,
+          nextBottom: next ? next.getBoundingClientRect().bottom : null,
+          vvHeight: vv.height,
+          vvTop: vv.offsetTop,
+          limit: vv.height - 8
+        };
+      }, type);
+      const ok = measured.submitBottom <= measured.limit + 0.5;
+      const label = `${address.name} keyboard-${keyboard} ${type.name} submit.bottom ${measured.submitBottom.toFixed(1)} <= vv.height-8 ${measured.limit.toFixed(1)}`;
+      results.push({ address: address.name, keyboard, type: type.name, ...measured, ok });
+      if (!ok) {
+        failed = true;
+        console.error('[FAIL]', label);
+      } else {
+        console.log('[OK]', label);
+      }
+      if (keyboard === 'open' && address.name === 'address-top') {
+        await page.evaluate(() => {
+          document.documentElement.classList.add('is-keyboard-open');
+          const vv = window.visualViewport;
+          document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+          document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
+        });
+        await page.screenshot({ path: path.join(artifactDir, `keyboard-${type.name}.png`) });
+      }
+    }
+  }
+}
+
+await page.setViewportSize({ width: 375, height: 812 });
 
 for (const type of types) {
   const closed = await page.evaluate((type) => {
@@ -100,15 +189,23 @@ for (const type of types) {
     };
   }, type);
 
+  await page.setViewportSize({ width: 375, height: 330 });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   await page.evaluate(() => {
     document.documentElement.classList.add('is-keyboard-open');
-    document.documentElement.style.setProperty('--vvh', '330px');
-    document.documentElement.style.setProperty('--vvtop', '0px');
+    const vv = window.visualViewport;
+    document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+    document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
+    window.dispatchEvent(new Event('resize'));
   });
 
   const open = await page.evaluate((type) => {
     const input = document.querySelector(type.input);
     input.focus({ preventScroll: true });
+    document.documentElement.classList.add('is-keyboard-open');
+    const vv = window.visualViewport;
+    document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+    document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
     const q = document.querySelector(type.question);
     const submit = document.querySelector(type.submit);
     const rect = (el) => {
@@ -128,6 +225,12 @@ for (const type of types) {
     };
   }, type);
 
+  await page.evaluate(() => {
+    document.documentElement.classList.add('is-keyboard-open');
+    const vv = window.visualViewport;
+    document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+    document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
+  });
   await page.screenshot({ path: path.join(artifactDir, `keyboard-${type.name}.png`) });
 
   const within = (r) => r.top >= -0.5 && r.bottom <= 330.5;
@@ -161,6 +264,7 @@ for (const type of types) {
   }
 
   await page.evaluate(() => document.documentElement.classList.remove('is-keyboard-open'));
+  await page.setViewportSize({ width: 375, height: 812 });
 }
 
 fs.writeFileSync(path.join(artifactDir, 'keyboard-layout-metrics.json'), JSON.stringify(results, null, 2));

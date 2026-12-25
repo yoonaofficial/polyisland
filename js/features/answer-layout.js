@@ -460,30 +460,39 @@
             }, { capture: true });
 
             const vv = window.visualViewport;
-            if (!vv) return;
             let rafId = 0;
             const updateOffset = () => {
                 rafId = 0;
                 const activeEl = document.activeElement;
                 const isTyping = !!(activeEl && activeEl.matches && activeEl.matches('input, textarea'));
-                const rawOffset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+                const viewH = vv ? vv.height : window.innerHeight;
+                const viewTop = vv ? vv.offsetTop : 0;
+                const rawOffset = Math.max(0, Math.round(window.innerHeight - viewH - viewTop));
                 const kbOffset = (isTyping && rawOffset > 60) ? rawOffset : 0;
+                const page = document.querySelector('.step-page.active');
+                const btn = page && page.querySelector('.answer-submit-btn, #btn-check-block, #btn-submit-word-choice-typed, .btn-nav-next');
+                const btnH = btn && btn.getBoundingClientRect().height ? Math.round(btn.getBoundingClientRect().height) : 48;
                 document.documentElement.style.setProperty('--kb-offset', kbOffset + 'px');
-                document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
-                document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
+                document.documentElement.style.setProperty('--vvh', Math.round(viewH) + 'px');
+                document.documentElement.style.setProperty('--vvtop', Math.round(viewTop) + 'px');
+                document.documentElement.style.setProperty('--answer-btn-h', btnH + 'px');
                 document.documentElement.classList.toggle('is-keyboard-open', kbOffset > 0);
             };
             const scheduleUpdate = () => {
                 if (rafId) return;
                 rafId = requestAnimationFrame(updateOffset);
             };
-            vv.addEventListener('resize', scheduleUpdate, { passive: true });
-            vv.addEventListener('scroll', scheduleUpdate, { passive: true });
+            if (vv) {
+                vv.addEventListener('resize', scheduleUpdate, { passive: true });
+                vv.addEventListener('scroll', scheduleUpdate, { passive: true });
+            }
+            window.addEventListener('resize', scheduleUpdate, { passive: true });
             document.addEventListener('focusin', () => {
                 scheduleUpdate();
                 try { window.scrollTo(0, 0); } catch (e) {}
             }, { passive: true });
             document.addEventListener('focusout', () => setTimeout(scheduleUpdate, 120), { passive: true });
+            updateOffset();
         })();
 
 
