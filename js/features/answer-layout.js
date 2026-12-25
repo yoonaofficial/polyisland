@@ -502,8 +502,22 @@
                 document.documentElement.style.setProperty('--vvtop', Math.round(viewTop) + 'px');
                 document.documentElement.style.setProperty('--answer-btn-h', btnH + 'px');
                 document.documentElement.classList.toggle('is-keyboard-open', kbOffset > 0);
+                syncLevelColumn();
                 syncQuestionScroll();
             };
+
+            function syncLevelColumn() {
+                const page = document.querySelector('.step-page.active');
+                if (!page) return;
+                const card = page.querySelector('.sl-card, .trace-card, .grammar-dialog-box, .ld-word-row, .ld-list-head');
+                if (!card) return;
+                const rect = card.getBoundingClientRect();
+                if (rect.width < 1) return;
+                const root = document.documentElement;
+                root.style.setProperty('--level-col-left', rect.left + 'px');
+                root.style.setProperty('--level-col-right', Math.max(0, window.innerWidth - rect.right) + 'px');
+            }
+            window.syncLevelColumn = syncLevelColumn;
 
             function syncQuestionScroll() {
                 const page = document.querySelector('.step-page.active');
@@ -516,6 +530,7 @@
                     row.style.left = '';
                     row.style.right = '';
                     row.style.height = '';
+                    row.style.width = '';
                 }
                 if (card) {
                     card.classList.remove('is-question-scroll');
@@ -531,9 +546,11 @@
                 const cardTop = card.getBoundingClientRect().top;
                 if (cardTop + card.scrollHeight <= inputTop + 0.5) return;
                 if (row) {
+                    const cardRect = card.getBoundingClientRect();
                     row.style.position = 'fixed';
-                    row.style.left = '9px';
-                    row.style.right = '9px';
+                    row.style.left = cardRect.left + 'px';
+                    row.style.right = Math.max(0, window.innerWidth - cardRect.right) + 'px';
+                    row.style.width = 'auto';
                     row.style.top = inputTop + 'px';
                     row.style.height = '38px';
                 }

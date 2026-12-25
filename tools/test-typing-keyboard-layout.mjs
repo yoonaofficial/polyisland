@@ -119,6 +119,7 @@ for (const address of addressCases) {
         const vvNow = window.visualViewport;
         document.documentElement.style.setProperty('--vvh', Math.round(vvNow.height) + 'px');
         document.documentElement.style.setProperty('--vvtop', Math.round(vvNow.offsetTop) + 'px');
+        if (typeof window.syncLevelColumn === 'function') window.syncLevelColumn();
         if (typeof window.syncQuestionScroll === 'function') window.syncQuestionScroll();
         const submit = document.querySelector(type.submit);
         const input = document.querySelector(type.input);
@@ -180,14 +181,90 @@ for (const address of addressCases) {
       } else {
         console.log('[OK] question scroll', address.name, keyboard, type.name, measured.questionScroll, measured.questionClient, scrolled ? 'overflow' : 'fit');
       }
+      const edges = await page.evaluate(({ type, keyboard }) => {
+        document.documentElement.classList.toggle('is-keyboard-open', keyboard === 'open');
+        const vv = window.visualViewport;
+        document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+        document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
+        if (typeof window.syncLevelColumn === 'function') window.syncLevelColumn();
+        if (typeof window.syncQuestionScroll === 'function') window.syncQuestionScroll();
+        const pageEl = document.getElementById(type.page);
+        const question = document.querySelector(type.question);
+        const input = document.querySelector(type.input);
+        const submit = document.querySelector(type.submit);
+        const edge = (el) => {
+          if (!el) return null;
+          const r = el.getBoundingClientRect();
+          if (getComputedStyle(el).display === 'none' || r.width < 1) return null;
+          return { left: +r.left.toFixed(1), right: +r.right.toFixed(1) };
+        };
+        const ans = pageEl.querySelector('.ans-row, .wc-zone, .blk-stage');
+        const act = pageEl.querySelector('.act-row');
+        const before = {
+          question: edge(question),
+          input: edge(input),
+          ans: edge(ans),
+          act: edge(act),
+          submit: edge(submit)
+        };
+        const result = pageEl.querySelector('.result-box');
+        if (result) {
+          result.classList.remove('is-empty');
+          result.style.setProperty('display', 'flex', 'important');
+          if (ans) ans.classList.add('is-answered');
+          const wcArea = pageEl.querySelector('.wc-area');
+          if (wcArea) wcArea.classList.add('is-answered');
+        }
+        if (typeof window.syncLevelColumn === 'function') window.syncLevelColumn();
+        before.result = edge(result);
+        if (ans) ans.classList.remove('is-answered');
+        const wcArea = pageEl.querySelector('.wc-area');
+        if (wcArea) wcArea.classList.remove('is-answered');
+        if (result) {
+          result.classList.add('is-empty');
+          result.style.display = '';
+        }
+        const typingBox = input && input.closest('.answer-typing-box, #area-word-choice-type, #area-block-type-mode');
+        if (typingBox) typingBox.style.display = 'flex';
+        if (input) input.style.display = 'block';
+        if (submit) submit.style.display = 'flex';
+        return before;
+      }, { type, keyboard });
+      const qEdge = edges.question;
+      const edgeMiss = [];
+      if (qEdge) {
+        for (const key of ['input', 'ans', 'act', 'result']) {
+          const edge = edges[key];
+          if (!edge) continue;
+          if (Math.abs(edge.left - qEdge.left) > 1 || Math.abs(edge.right - qEdge.right) > 1) {
+            edgeMiss.push(`${key} ${edge.left}-${edge.right}`);
+          }
+        }
+        const submitEdge = edges.submit;
+        if (submitEdge && Math.abs(submitEdge.right - qEdge.right) > 1) edgeMiss.push(`submit right ${submitEdge.right}`);
+        if (submitEdge && keyboard === 'open' && Math.abs(submitEdge.left - qEdge.left) > 1) edgeMiss.push(`submit left ${submitEdge.left}`);
+        if (submitEdge && type.name === 'word_choice' && Math.abs(submitEdge.left - qEdge.left) > 1) edgeMiss.push(`submit left ${submitEdge.left}`);
+      }
+      results.push({ edges: address.name, keyboard, type: type.name, ...edges });
+      if (edgeMiss.length) {
+        failed = true;
+        console.error('[FAIL] column edges', address.name, keyboard, type.name, qEdge, edgeMiss.join(', '), JSON.stringify(edges));
+      } else {
+        console.log('[OK] column edges', address.name, keyboard, type.name, JSON.stringify(edges));
+      }
       if (keyboard === 'open' && address.name === 'address-top') {
         await page.evaluate(() => {
           document.documentElement.classList.add('is-keyboard-open');
           const vv = window.visualViewport;
           document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
           document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
+          if (typeof window.syncLevelColumn === 'function') window.syncLevelColumn();
         });
         await page.screenshot({ path: path.join(artifactDir, `keyboard-${type.name}.png`) });
+        await page.screenshot({ path: path.join(artifactDir, `align-${type.name}-open.png`) });
+      }
+      if (keyboard === 'closed' && address.name === 'address-top') {
+        await page.screenshot({ path: path.join(artifactDir, `align-${type.name}-closed.png`) });
       }
     }
   }
@@ -376,6 +453,43 @@ if (entry.start !== 44 || entry.cards !== 44) {
   console.log('[OK] level entry button height', JSON.stringify(entry));
 }
 await page.screenshot({ path: path.join(artifactDir, 'buttons-level-entry.png') });
+await page.screenshot({ path: path.join(artifactDir, 'align-level-entry.png') });
+for (const height of [812, 762, 330, 280]) {
+  await page.setViewportSize({ width: 375, height });
+  const entryEdges = await page.evaluate((height) => {
+    document.documentElement.classList.toggle('is-keyboard-open', height <= 330);
+    const vv = window.visualViewport;
+    document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+    document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
+    document.querySelectorAll('.step-page').forEach(el => { el.classList.remove('active'); el.style.display = 'none'; });
+    const list = document.getElementById('step-word-list');
+    list.classList.add('active');
+    list.style.display = 'flex';
+    const wordList = document.getElementById('ld-word-list');
+    if (wordList && !wordList.querySelector('.ld-word-row')) {
+      wordList.innerHTML = '<div class="ld-word-row"><div class="ld-w-main">測試</div></div>';
+    }
+    if (typeof window.syncLevelColumn === 'function') window.syncLevelColumn();
+    const edge = (el) => {
+      const r = el.getBoundingClientRect();
+      return { left: +r.left.toFixed(1), right: +r.right.toFixed(1) };
+    };
+    return {
+      row: edge(list.querySelector('.ld-word-row')),
+      bar: edge(list.querySelector('.ld-list-bar')),
+      start: edge(list.querySelector('.ld-start-btn'))
+    };
+  }, height);
+  const aligned = Math.abs(entryEdges.bar.left - entryEdges.row.left) <= 1
+    && Math.abs(entryEdges.bar.right - entryEdges.row.right) <= 1
+    && Math.abs(entryEdges.start.right - entryEdges.row.right) <= 1;
+  if (!aligned) {
+    failed = true;
+    console.error('[FAIL] level entry column edges', height, JSON.stringify(entryEdges));
+  } else {
+    console.log('[OK] level entry column edges', height, JSON.stringify(entryEdges));
+  }
+}
 await page.evaluate(() => {
   document.body.dataset.answerMode = 'voice';
   document.documentElement.classList.remove('is-keyboard-open');

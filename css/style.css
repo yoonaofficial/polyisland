@@ -3331,3 +3331,63 @@ html.is-keyboard-open .shadow-layout.active .sl-card {
 html.is-keyboard-open .shadow-layout.active .ans-row {
     margin-top: 0 !important;
 }
+
+/* 關卡內容欄：固定按鈕列、結果框與題目框左右緣對齊 */
+:root {
+    --level-col-left: 8px;
+    --level-col-right: 10px;
+}
+html.is-keyboard-open {
+    --level-col-left: 9px;
+    --level-col-right: 9px;
+}
+.shadow-layout.active .act-row,
+html.is-keyboard-open .shadow-layout.active .act-row,
+#step-quiz-blocks.active .act-row,
+#step-quiz-word-choice.active .act-row,
+#step-quiz-word-choice.active .wc-act-row,
+.trace-layout.active .trace-act-row,
+html.is-keyboard-open .trace-layout.active .trace-act-row,
+#step-grammar.active .block-action-parallel-row,
+html.is-keyboard-open #step-grammar.active .block-action-parallel-row,
+#step-grammar.active .grammar-bottom-actions-container,
+#step-word-list.active .ld-list-bar,
+#step-quiz-ld-card.active .ld-card-actions.act-row,
+.shadow-layout.active .ans-row.is-answered > .result-box,
+.shadow-layout.wc-layout.wc-typed.active .wc-area.is-answered .result-box,
+.trace-layout.active .trace-result-box,
+.trace-layout.active .trace-result-box:not(.is-empty),
+#step-grammar.active #box-grammar-result,
+#step-grammar.active #box-grammar-result:not([style*="display: none"]) {
+    position: fixed !important;
+    left: var(--level-col-left) !important;
+    right: var(--level-col-right) !important;
+    width: auto !important;
+    max-width: none !important;
+    transform: none !important;
+}
+html.is-keyboard-open .trace-layout.active .trace-act-row,
+html.is-keyboard-open #step-grammar.active .block-action-parallel-row,
+html.is-keyboard-open #step-grammar.active .grammar-bottom-actions-container {
+    top: calc(var(--vvtop, 0px) + var(--vvh, 100%) - var(--answer-btn-h, 44px) - 8px) !important;
+    bottom: auto !important;
+}
+#step-word-list.active .ld-list-bar {
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
+.wc-layout .wc-instruction,
+.shadow-layout .voice-hint-box {
+    width: 100% !important;
+    max-width: none !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    box-sizing: border-box !important;
+}
+.blk-layout.active .blk-stage > .result-box {
+    left: var(--level-col-left) !important;
+    right: var(--level-col-right) !important;
+    width: auto !important;
+    max-width: none !important;
+    transform: none !important;
+}
