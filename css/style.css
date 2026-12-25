@@ -2295,8 +2295,8 @@ html.is-keyboard-open .shadow-layout.active .ans-row {
   margin-top: 2px !important;
 }
 html.is-keyboard-open .shadow-layout.active .ans-row .answer-typing-input {
-  height: 44px !important;
-  font-size: 1.05rem !important;
+  height: 38px !important;
+  font-size: 1.2rem !important;
 }
 /* 鍵盤彈出時，讓底部動作列改為緊貼輸入框下方流動排版，絕對不會重疊或蓋住輸入框，也不把題目卡頂出視窗 */
 html.is-keyboard-open .shadow-layout.active .act-row,
@@ -3227,4 +3227,31 @@ html.is-keyboard-open .shadow-layout.active .act-toggle {
 }
 .shadow-layout.active .ans-mic {
     bottom: calc(70px + env(safe-area-inset-bottom)) !important;
+}
+
+/* 打字輸入改為單行膠囊，鍵盤開關都一樣 */
+body[data-answer-mode="type"] .shadow-layout .ans-row,
+.wc-layout.wc-typed .wc-zone,
+#step-quiz-blocks.active .blk-stage:has(#area-block-type-mode[style*="block"]),
+#step-quiz-blocks.active .blk-stage.compact,
+#step-quiz-blocks.active #area-block-type-mode,
+html.is-keyboard-open body[data-answer-mode="type"] .shadow-layout.active .ans-row,
+html.is-keyboard-open #step-quiz-blocks.active .blk-stage {
+    height: 38px !important;
+    min-height: 38px !important;
+}
+body[data-answer-mode="type"] .shadow-layout .ans-row .answer-typing-input,
+.wc-layout.wc-typed #input-word-choice-typed,
+#input-word-choice-typed,
+#step-quiz-blocks #input-block-typed,
+#step-quiz-blocks.active #input-block-typed,
+html.is-keyboard-open .shadow-layout.active .ans-row .answer-typing-input,
+html.is-keyboard-open #input-word-choice-typed,
+html.is-keyboard-open #step-quiz-blocks.active #input-block-typed {
+    height: 38px !important;
+    min-height: 38px !important;
+    border-radius: 999px !important;
+    font-size: 1.2rem !important;
+    line-height: 38px !important;
+    white-space: nowrap !important;
 }
