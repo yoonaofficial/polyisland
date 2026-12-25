@@ -344,12 +344,13 @@ async function runLadderTests() {
         assert(result.coreGraded === expectMastered, `${label}：標準路線全對時每題只應考一次，實際 ${result.coreGraded}`);
       } else {
         assert(result.stars === 3, `${label}：應得 3 星，實際 ${result.stars}（mid=${result.firstPassMid}, high=${result.firstPassHigh}, mastered=${result.mastered}, graded=${result.coreGraded}）`);
-        assert(result.mastered === n, `${label}：核心題應全部熟練，實際 ${result.mastered}`);
+        assert(result.mastered === Math.min(n, 8), `${label}：核心題應全部熟練，實際 ${result.mastered}`);
       }
       if (route === 'direct') {
-        assert(result.firstPassHigh === n, `${label}：直接挑戰第 3 階首次答對應為 ${n}，實際 ${result.firstPassHigh}`);
+        const drawn = Math.min(n, 8);
+        assert(result.firstPassHigh === drawn, `${label}：直接挑戰第 3 階首次答對應為 ${drawn}，實際 ${result.firstPassHigh}`);
         assert(result.firstPassMid === 0, `${label}：直接挑戰不應再出第 2 階`);
-        assert(result.coreGraded === n, `${label}：直接挑戰每題只應考一次，實際 ${result.coreGraded}`);
+        assert(result.coreGraded === drawn, `${label}：直接挑戰每題只應考一次，實際 ${result.coreGraded}`);
         assert(result.stages.every(stage => stage === 3), `${label}：直接挑戰只能出第 3 階，實際 ${result.stages.join(',')}`);
         assert(result.heartConsumed === 0, `${label}：全對不應扣愛心`);
       }
@@ -362,7 +363,7 @@ async function runLadderTests() {
     const label = `${n} 題／直接挑戰／熟練重打全對`;
     assert(result.finished, `${label}：應完成結算`);
     assert(result.stars === 3, `${label}：應得 3 星，實際 ${result.stars}（mid=${result.firstPassMid}, high=${result.firstPassHigh}）`);
-    assert(result.firstPassHigh === n && result.firstPassMid === 0, `${label}：重打仍只考第 3 階`);
+    assert(result.firstPassHigh === Math.min(n, 8) && result.firstPassMid === 0, `${label}：重打仍只考第 3 階`);
     assert(result.stages.every(stage => stage === 3), `${label}：熟練重打也只能出第 3 階`);
     assert(result.heartConsumed === 0, `${label}：全對不應扣愛心`);
   }
@@ -413,7 +414,12 @@ async function runLadderTests() {
     assert(ctx.ladderCoreGradedCap(16, 'standard', 'sentence_chat') === 10, '對話挑戰標準路線上限應為 10');
     assert(ctx.ladderCoreGradedCap(16, 'standard', 'unknown_mode') === 12, '未知題型標準路線上限應回退為 12');
     assert(ctx.ladderCoreGradedCap(1, 'direct') === 1, '直接挑戰 1 題上限應為 1');
-    assert(ctx.ladderCoreGradedCap(16, 'direct') === 16, '直接挑戰 16 題上限應為 16');
+    assert(ctx.ladderCoreGradedCap(16, 'direct', 'shadow') === 8, '句子跟讀直接挑戰 16 題上限應為 8');
+    assert(ctx.ladderCoreGradedCap(16, 'direct', 'word_choice') === 10, '單字選擇直接挑戰上限應為 10');
+    assert(ctx.ladderCoreGradedCap(16, 'direct', 'blocks') === 10, '字塊重組直接挑戰上限應為 10');
+    assert(ctx.ladderCoreGradedCap(16, 'direct', 'word_shadow') === 8, '單字跟讀直接挑戰上限應為 8');
+    assert(ctx.ladderCoreGradedCap(16, 'direct', 'sentence_chat') === 6, '對話挑戰直接挑戰上限應為 6');
+    assert(ctx.ladderCoreGradedCap(16, 'direct', 'unknown_mode') === 8, '未知題型直接挑戰上限應回退為 8');
     assert(ctx.ladderStartingLevel({ lv: 1, ok: 0 }, 'direct', 'shadow') === 3, '直接挑戰起始階應固定為 3');
     assert(ctx.ladderStartingLevel({ lv: 3, ok: 1 }, 'direct', 'shadow') === 3, '直接挑戰熟練重打仍從第 3 階開始');
     assert(ctx.ladderStartingLevel({ lv: 3, ok: 1 }, 'standard', 'shadow') === 2, '標準路線關卡固定從第 2 階開始');
@@ -426,24 +432,25 @@ async function runDirectXpTests() {
   assert(beforePerfect10 === 430, `改版前 10 題完美直接挑戰應為 430 XP，實際 ${beforePerfect10}`);
 
   const perfect = await playAllCorrect(loadGameContext(), { n: 10, route: 'direct' });
-  const perfectXp = ctx.calcDirectChallengeXp(10, perfect.firstPassHigh, 0, perfect.stars);
-  assert(perfect.stars === 3 && perfect.firstPassHigh === 10, '10 題完美直接挑戰應為 3 星且第 3 階全對');
-  assert(perfectXp === 430, `10 題完美直接挑戰過渡 XP 應維持 430，實際 ${perfectXp}`);
-  assert(perfectXp >= beforePerfect10, '完美直接挑戰 XP 不可低於改版前');
-  assert(ctx.grantDirectChallengeXp(perfectXp, 0) === 430, '首次完美通關應實發 430 XP');
+  const perfectXp = ctx.calcDirectChallengeXp(perfect.firstPassHigh, perfect.firstPassHigh, 0, perfect.stars);
+  assert(perfect.stars === 3 && perfect.firstPassHigh === 8, '10 題句子跟讀直接挑戰應抽出 8 題且全對 3 星');
+  assert(perfectXp === 344, `抽出 8 題完美直接挑戰 XP 應為 344，實際 ${perfectXp}`);
+  assert(perfectXp < beforePerfect10, '抽出題數變少後，單場 XP 不可高過舊的整關完美分數');
+  assert(ctx.grantDirectChallengeXp(perfectXp, 0) === 344, '首次完美通關應實發本場 XP');
 
   const partialCtx = loadGameContext();
   const partial = await playAllCorrect(partialCtx, { n: 10, route: 'direct', failFirst: true });
-  const partialXp = ctx.calcDirectChallengeXp(10, partial.firstPassHigh, 1, partial.stars);
-  assert(partial.firstPassHigh === 9 && partial.stars === 2, `10 題錯 1 題應為 9/10 與 2 星，實際 high=${partial.firstPassHigh} stars=${partial.stars}`);
-  assert(partialXp === 270, `10 題錯 1 題過渡 XP 應為 9×30＝270，實際 ${partialXp}`);
+  const partialXp = ctx.calcDirectChallengeXp(8, partial.firstPassHigh, 1, partial.stars);
+  assert(partial.firstPassHigh === 7 && partial.stars === 2, `抽出 8 題錯 1 題應為 7/8 與 2 星，實際 high=${partial.firstPassHigh} stars=${partial.stars}`);
+  assert(partialXp === 210, `抽出 8 題錯 1 題過渡 XP 應為 7×30＝210，實際 ${partialXp}`);
   assert(partialXp > 0, '部分答對的直接挑戰 XP 不可為 0');
 
   const replay = await playAllCorrect(loadGameContext(), { n: 10, route: 'direct', mastered: true });
-  const replayXp = ctx.calcDirectChallengeXp(10, replay.firstPassHigh, 0, replay.stars);
-  assert(replay.stars === 3 && replayXp === 430, `熟練重打完美場次仍應算出 430 XP，實際 ${replayXp}`);
-  assert(ctx.grantDirectChallengeXp(replayXp, 430) === 0, '熟練重打若已拿過 430，補差額應為 0');
-  assert(ctx.grantDirectChallengeXp(replayXp, 350) === 80, '若先前最佳只有 350，重打完美應補 80');
+  const replayXp = ctx.calcDirectChallengeXp(replay.firstPassHigh, replay.firstPassHigh, 0, replay.stars);
+  assert(replay.stars === 3 && replayXp === 344, `熟練重打完美場次應按抽出題數算出 344 XP，實際 ${replayXp}`);
+  assert(ctx.grantDirectChallengeXp(replayXp, 344) === 0, '熟練重打若已拿過本場最佳，補差額應為 0');
+  assert(ctx.grantDirectChallengeXp(replayXp, 430) === 0, '若先前最佳是舊的整關 430，較小抽出場次不可再補差額');
+  assert(ctx.grantDirectChallengeXp(replayXp, 300) === 44, '若先前最佳只有 300，重打完美應補 44');
 }
 
 function runEconomyTests() {

@@ -27,6 +27,14 @@ const LADDER_STANDARD_QUESTION_CAP_BY_MODE = {
     sentence_chat: 10  // 對話挑戰
 };
 const LADDER_STANDARD_QUESTION_CAP_FALLBACK = 12; // 未知題型
+const LADDER_DIRECT_QUESTION_CAP_BY_MODE = {
+    word_shadow: 8,    // 單字跟讀
+    word_choice: 10,   // 單字選擇
+    shadow: 8,         // 句子跟讀
+    blocks: 10,        // 字塊重組
+    sentence_chat: 6   // 對話挑戰
+};
+const LADDER_DIRECT_QUESTION_CAP_FALLBACK = 8; // 未知題型
 const LADDER_MAX_PRESENT_FACTOR = 4;   // 呈現次數上限安全閥 = 題數 × 4
 const LADDER_PASS_RATIO = 0.6;
 const LADDER_STAR3_MAX_HINTS = 0;
@@ -96,6 +104,9 @@ function ladderReviewItems() { return (ladderSession.items || []).filter(i => i.
 function ladderWasWrongBefore(st) {
     return !!(st && ((Number(st.w) || 0) > 0 || (Number(st.h) || 0) > 0));
 }
+function ladderWasFailedBefore(st) {
+    return !!(st && (Number(st.w) || 0) > 0);
+}
 function ladderOrderWrongFirst(items) {
     const wrong = [];
     const rest = [];
@@ -105,36 +116,47 @@ function ladderOrderWrongFirst(items) {
     });
     return wrong.concat(rest);
 }
-function ladderDrawOffsetKey() {
+function ladderDrawOffsetKey(route) {
     const uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) ? currentUser.uid : 'x';
-    return `ladder_draw_offset_${uid}_${ladderSession.lessonKey || ''}`;
+    const base = `ladder_draw_offset_${uid}_${ladderSession.lessonKey || ''}`;
+    return route === 'direct' ? `${base}_direct` : base;
 }
-function ladderReadDrawOffset(span) {
+function ladderReadDrawOffset(span, route) {
     if (!span) return 0;
     try {
-        const raw = Number(localStorage.getItem(ladderDrawOffsetKey()) || 0);
+        const raw = Number(localStorage.getItem(ladderDrawOffsetKey(route)) || 0);
         if (!Number.isFinite(raw) || raw < 0) return 0;
         return Math.floor(raw) % span;
     } catch (e) {
         return 0;
     }
 }
-function ladderWriteDrawOffset(next) {
-    try { localStorage.setItem(ladderDrawOffsetKey(), String(next)); } catch (e) {}
+function ladderWriteDrawOffset(next, route) {
+    try { localStorage.setItem(ladderDrawOffsetKey(route), String(next)); } catch (e) {}
 }
-function ladderDrawStandardRunItems(orderedCore, mode) {
+function ladderDrawCappedRunItems(orderedCore, cap, wasWrong, route) {
     const list = orderedCore || [];
-    const cap = ladderStandardQuestionCap(mode);
     if (list.length <= cap) return list.slice();
-    const wrong = list.filter(it => ladderWasWrongBefore(it.prev));
-    const rest = list.filter(it => !ladderWasWrongBefore(it.prev));
+    const wrong = list.filter(it => wasWrong(it.prev));
+    const rest = list.filter(it => !wasWrong(it.prev));
     if (wrong.length >= cap) return wrong.slice(0, cap);
     const need = cap - wrong.length;
-    const offset = ladderReadDrawOffset(rest.length);
+    const offset = ladderReadDrawOffset(rest.length, route);
     const picked = [];
     for (let i = 0; i < need; i++) picked.push(rest[(offset + i) % rest.length]);
-    ladderWriteDrawOffset((offset + need) % rest.length);
+    ladderWriteDrawOffset((offset + need) % rest.length, route);
     return wrong.concat(picked);
+}
+function ladderDrawStandardRunItems(orderedCore, mode) {
+    return ladderDrawCappedRunItems(orderedCore, ladderStandardQuestionCap(mode), ladderWasWrongBefore, 'standard');
+}
+function ladderDrawDirectRunItems(orderedCore, mode) {
+    return ladderDrawCappedRunItems(orderedCore, ladderDirectQuestionCap(mode), ladderWasFailedBefore, 'direct');
+}
+function ladderDirectQuestionCap(mode) {
+    const key = mode || (typeof ladderSession !== 'undefined' && ladderSession.mode) || '';
+    const cap = LADDER_DIRECT_QUESTION_CAP_BY_MODE[key];
+    return (typeof cap === 'number') ? cap : LADDER_DIRECT_QUESTION_CAP_FALLBACK;
 }
 function ladderStandardQuestionCap(mode) {
     const key = mode || (typeof ladderSession !== 'undefined' && ladderSession.mode) || '';
@@ -144,7 +166,7 @@ function ladderStandardQuestionCap(mode) {
 function ladderCoreGradedCap(coreCount, route, mode) {
     const n = Math.max(0, Number(coreCount) || 0);
     const activeRoute = route || (typeof ladderSession !== 'undefined' && ladderSession.route) || 'standard';
-    if (activeRoute === 'direct') return n * LADDER_DIRECT_SCORED_TIERS;
+    if (activeRoute === 'direct') return Math.min(n, ladderDirectQuestionCap(mode)) * LADDER_DIRECT_SCORED_TIERS;
     const room = n * LADDER_SCORED_TIERS + n * LADDER_RETRY_ROOM_PER_CORE;
     return Math.min(ladderStandardQuestionCap(mode), room);
 }
@@ -551,7 +573,9 @@ async function ladderBegin() {
     // 第 2 次以後：先前答錯或用過提示的核心題先出，其餘維持原順序。第一次沒有舊紀錄，順序不變。
     const orderedCore = ladderOrderWrongFirst(warmupCore);
     // 標準路線題數超過題型上限時，本場只抽出上限題數；錯題優先，其餘用輪替補滿。
-    const runCore = (S.route === 'standard') ? ladderDrawStandardRunItems(orderedCore, S.mode) : orderedCore;
+    const runCore = (S.route === 'standard')
+        ? ladderDrawStandardRunItems(orderedCore, S.mode)
+        : (S.route === 'direct' ? ladderDrawDirectRunItems(orderedCore, S.mode) : orderedCore);
     S.items = runCore.concat(ladderReviewItems());
     S.totalItems = runCore.length;
     S.mainQueue = runCore.slice();

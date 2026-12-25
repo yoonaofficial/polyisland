@@ -286,7 +286,7 @@ async function testStandardRoute() {
   assert(capCtx.ladderCoreGradedCap(20, 'standard', 'blocks') === 14, '字塊重組上限應為 14');
   assert(capCtx.ladderCoreGradedCap(20, 'standard', 'sentence_chat') === 10, '對話挑戰上限應為 10');
   assert(capCtx.ladderCoreGradedCap(20, 'standard', 'mystery') === 12, '未知題型上限應回退為 12');
-  assert(capCtx.ladderCoreGradedCap(16, 'direct', 'shadow') === 16, '直接挑戰上限不可被標準路線題型上限改動');
+  assert(capCtx.ladderCoreGradedCap(16, 'direct', 'shadow') === 8, '句子跟讀直接挑戰上限應為 8，且不受標準路線 12 題上限影響');
 
   const under = await beginStandard(4, 'standard');
   let underCount = 0;
@@ -392,6 +392,37 @@ async function testStandardRoute() {
   const underCap = await beginStandard(8, 'standard');
   assert(underCap.ladderSession.totalItems === 8, '題數未超過上限時分母維持原本題數');
   assert(underCap.ladderSession.items.filter(i => !i.isReview).map(i => i.key).join(',') === 'S:Q1,S:Q2,S:Q3,S:Q4,S:Q5,S:Q6,S:Q7,S:Q8', '題數未超過上限時順序維持原樣');
+
+  const challengePerfect = await beginStandard(16, 'direct');
+  const challengeKeys = challengePerfect.ladderSession.items.filter(i => !i.isReview).map(i => i.key);
+  assert(challengeKeys.length === 8, `16 題句子跟讀直接挑戰應抽出 8 題，實際 ${challengeKeys.length}`);
+  let challengeGuard = 0;
+  while (challengePerfect.ladderSession.active && challengePerfect.ladderSession.phase === 'ladder' && challengePerfect.ladderSession.current && challengeGuard++ < 20) {
+    assert(challengePerfect.ladderSession.current.stage === 3, '直接挑戰抽出後仍只考第 3 階');
+    challengePerfect.ladderSession.current.passed = true;
+    challengePerfect.ladderSession.current.hintUsed = false;
+    challengePerfect.ladderAdvance();
+  }
+  assert(challengePerfect.ladderComputeStars() === 3, `16 題句子跟讀直接挑戰全對應得 3 星，實際 ${challengePerfect.ladderComputeStars()}`);
+  const challengeXp = challengePerfect.calcDirectChallengeXp(8, 8, 0, 3);
+  assert(challengeXp === 344, `抽出 8 題完美直接挑戰 XP 應為 344，實際 ${challengeXp}`);
+  assert(challengePerfect.grantDirectChallengeXp(challengeXp, 430) === 0, '舊的較高 bestChallengeXp 不可被較小抽出場次再次發放');
+
+  const challengeWrong = {
+    'S:Q2': { lv: 3, ok: 0, w: 1, h: 0, t: Date.now() },
+    'S:Q5': { lv: 3, ok: 1, w: 0, h: 3, t: Date.now() }
+  };
+  const challengeStore = makeTestStorage();
+  const challengeReplay = await beginStandard(16, 'direct', challengeWrong, challengeStore);
+  const challengeReplayKeys = challengeReplay.ladderSession.items.filter(i => !i.isReview).map(i => i.key);
+  assert(challengeReplayKeys[0] === 'S:Q2', `直接挑戰重玩應先出先前失敗題，實際 ${challengeReplayKeys.join(',')}`);
+  assert(!challengeReplayKeys.includes('S:Q5') || challengeReplayKeys.indexOf('S:Q5') > 0, '直接挑戰不應把只有提示、沒有答錯的題當成失敗題優先');
+  const challengeReplay2 = await beginStandard(16, 'direct', challengeWrong, challengeStore);
+  const challengeReplayKeys2 = challengeReplay2.ladderSession.items.filter(i => !i.isReview).map(i => i.key);
+  assert(challengeReplayKeys.join(',') !== challengeReplayKeys2.join(','), '直接挑戰連續重玩應輪替補上其他題');
+
+  const directUnder = await beginStandard(8, 'direct');
+  assert(directUnder.ladderSession.items.filter(i => !i.isReview).length === 8, '直接挑戰題數未超過上限時應維持原本題數');
 
   const directReplay = await beginStandard(4, 'direct', {
     'S:Q3': { lv: 3, ok: 0, w: 1, h: 0, t: Date.now() }
