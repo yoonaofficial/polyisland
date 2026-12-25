@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+/*
+ * iPhone 播放／錄音輪替回歸測試（不需安裝套件）
+ * 用法：node tools/test-ios-audio-session.mjs
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const failures = [];
+let passed = 0;
+
+function assert(cond, message) {
+  if (cond) { passed++; return; }
+  failures.push(message);
+  console.error(`[FAIL] ${message}`);
+}
+
+function read(rel) {
+  return fs.readFileSync(path.join(root, rel), 'utf8');
+}
+
+function makeButton(id) {
+  return {
+    id,
+    disabled: false,
+    style: {},
+    classList: { toggle() {}, add() {}, remove() {}, contains() { return false; } },
+    setAttribute() {},
+    addEventListener() {}
+  };
+}
+
+class FakeAudio {
+  constructor(src) {
+    this.src = src || '';
+    this.paused = true;
+    this.muted = false;
+    this.volume = 1;
+    this.currentTime = 0;
+    this.onended = null;
+    this.onerror = null;
+    this.preload = '';
+    this.playsInline = false;
+    FakeAudio.instances.push(this);
+  }
+  play() {
+    this.paused = false;
+    FakeAudio.playCount++;
+    return Promise.resolve();
+  }
+  pause() { this.paused = true; }
+  addEventListener() {}
+}
+FakeAudio.instances = [];
+FakeAudio.playCount = 0;
+
+function loadAudioContext(options = {}) {
+  const buttons = [makeButton('rec')];
+  const document = {
+    hidden: false,
+    body: { appendChild() {} },
+    getElementById() { return null; },
+    querySelector() { return null; },
+    querySelectorAll(sel) { return sel === '.btn-record' ? buttons : []; },
+    addEventListener() {},
+    createElement() { return makeButton('el'); }
+  };
+  const context = {
+    console,
+    setTimeout,
+    clearTimeout,
+    Promise,
+    Date,
+    Math,
+    document,
+    navigator: { userAgent: options.ua || 'Mozilla/5.0' },
+    location: { search: '', hostname: 'localhost' },
+    currentConfig: { category: 'korean', mode: 'word_shadow', level: '1A' },
+    isRecording: false,
+    Audio: FakeAudio,
+    speechSynthesis: { cancel() {}, speak() {}, getVoices() { return []; }, addEventListener() {} },
+    SpeechSynthesisUtterance: function () {},
+    currentAudioInstance: null,
+    activeSpeechUtterance: null,
+    cachedVoices: []
+  };
+  context.window = context;
+  context.globalThis = context;
+  let busy = false;
+  context.setAudioPlaybackBusy = (v) => {
+    busy = !!v;
+    buttons.forEach(b => { b.disabled = !!v; });
+  };
+  context.stopSpeechRecognition = () => { context.__stopped = (context.__stopped || 0) + 1; };
+  context.showCoinToast = () => {};
+  vm.createContext(context);
+  vm.runInContext(read('js/services/audio.js'), context);
+  context.__buttons = buttons;
+  context.__busy = () => busy;
+  return context;
+}
+
+async function testTurnTaking() {
+  FakeAudio.instances = [];
+  FakeAudio.playCount = 0;
+  const ctx = loadAudioContext();
+  ctx.playSfx('correct');
+  assert(ctx.__busy() === true, '答對音播放中應鎖住錄音');
+  assert(ctx.__buttons[0].disabled === true, '聲音播放中錄音鍵應停用');
+  const playing = FakeAudio.instances[FakeAudio.instances.length - 1];
+  assert(playing && playing.paused === false, '答對音應開始播放');
+
+  let advanced = false;
+  const wait = ctx.waitForAnswerSfx(1500).then(() => { advanced = true; });
+  await new Promise(r => setTimeout(r, 20));
+  assert(advanced === false, '答對音尚未結束前不可進入下一題');
+  playing.onended();
+  await wait;
+  assert(advanced === true, '答對音 ended 後才可進入下一題');
+  assert(ctx.__busy() === false, '答對音結束後應解除錄音鎖');
+  assert(ctx.__buttons[0].disabled === false, '提示音與答題音都結束後錄音鍵才可再按');
+
+  ctx.isRecording = true;
+  const before = FakeAudio.playCount;
+  ctx.playSfx('warning');
+  ctx.playAudioOrTTS('', '안녕', 0.85);
+  assert(FakeAudio.playCount === before, '錄音進行中不可播放答題音或題目音');
+  assert(ctx.__stopped == null, '錄音進行中播放請求不可順便停止辨識');
+}
+
+async function main() {
+  await testTurnTaking();
+  if (failures.length) {
+    console.error(`\nFAILED: ${failures.length} 項失敗，${passed} 項通過`);
+    process.exit(1);
+  }
+  console.log(`PASSED: ${passed} 項檢查全部通過`);
+}
+
+main().catch(err => {
+  console.error(err);
+  process.exit(1);
+});

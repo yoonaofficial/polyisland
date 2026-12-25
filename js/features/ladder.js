@@ -761,10 +761,20 @@ function ladderStopFluencyOnSubmit() {
 function ladderAdvance() {
     const S = ladderSession;
     const c = S.current;
-    if (!S.active || !c) return;
-    ladderStopFluency(true);
-    ladderResolveLadderAnswer(c);
-    ladderPresentNext();
+    if (!S.active || !c || S.advanceWaiting) return;
+    const proceed = () => {
+        S.advanceWaiting = false;
+        if (!S.active || S.current !== c) return;
+        ladderStopFluency(true);
+        ladderResolveLadderAnswer(c);
+        ladderPresentNext();
+    };
+    if (typeof waitForAnswerSfx === 'function') {
+        S.advanceWaiting = true;
+        waitForAnswerSfx(1500).then(proceed);
+        return;
+    }
+    proceed();
 }
 
 function ladderResolveLadderAnswer(c) {

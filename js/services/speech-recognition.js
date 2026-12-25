@@ -87,6 +87,7 @@
 
         function getMicBlockReason() {
             if (audioPlaybackBusy) return '請等題目音播放完畢再錄音';
+            if (typeof answerSfxPlaying !== 'undefined' && answerSfxPlaying) return '請等題目音播放完畢再錄音';
             if (micState === MIC_STARTING) return '麥克風啟動中，請稍候';
             if (micState === MIC_STOPPING) return '正在關閉麥克風，請稍候';
             if (micState === MIC_COOLDOWN) return '請稍候再錄';

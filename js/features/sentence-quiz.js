@@ -534,8 +534,12 @@ function displayQuestion() {
 
         function nextQuestion() { 
             if (ladderSession.active) return ladderAdvance();
-            if (currentIndex < questions.length - 1) { 
-                currentIndex++; 
-                displayQuestion(); 
-            } 
+            const go = () => {
+                if (currentIndex < questions.length - 1) { 
+                    currentIndex++; 
+                    displayQuestion(); 
+                }
+            };
+            if (typeof waitForAnswerSfx === 'function') waitForAnswerSfx(1500).then(go);
+            else go();
         }

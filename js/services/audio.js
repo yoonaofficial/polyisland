@@ -143,8 +143,45 @@
                 return sfxPlayers[name];
             }
 
+            let answerSfxPlaying = false;
+            let answerSfxWaiters = [];
+            let answerSfxTimer = null;
+            function micIsCapturing() {
+                try {
+                    if (typeof isRecording !== 'undefined' && isRecording) return true;
+                } catch (e) {}
+                return false;
+            }
+            function finishAnswerSfx() {
+                answerSfxPlaying = false;
+                if (answerSfxTimer) {
+                    clearTimeout(answerSfxTimer);
+                    answerSfxTimer = null;
+                }
+                const waiters = answerSfxWaiters;
+                answerSfxWaiters = [];
+                waiters.forEach(fn => { try { fn(); } catch (e) {} });
+                if (typeof setAudioPlaybackBusy === 'function' && !currentAudioInstance && !activeSpeechUtterance) {
+                    setAudioPlaybackBusy(false);
+                }
+            }
+            function waitForAnswerSfx(maxMs) {
+                if (!answerSfxPlaying) return Promise.resolve();
+                return new Promise(resolve => {
+                    let settled = false;
+                    const done = () => {
+                        if (settled) return;
+                        settled = true;
+                        resolve();
+                    };
+                    answerSfxWaiters.push(done);
+                    setTimeout(done, maxMs || 1500);
+                });
+            }
             function playSfx(name) {
                 // 音效恢復原本音檔模式（內嵌 mp3），不使用合成音效
+                // 錄音進行中不播任何聲音，避免和麥克風搶同一個音訊階段
+                if (micIsCapturing()) return;
                 try {
                     const a = getSfxPlayer(name);
                     if (!a) return;
@@ -152,9 +189,22 @@
                     a.muted = false;
                     a.volume = SFX_VOLUME;
                     a.currentTime = 0;
+                    answerSfxPlaying = true;
+                    if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
+                    const token = a._sfxToken;
+                    const onDone = () => {
+                        if (a._sfxToken !== token) return;
+                        a.onended = null;
+                        finishAnswerSfx();
+                    };
+                    a.onended = onDone;
+                    if (answerSfxTimer) clearTimeout(answerSfxTimer);
+                    answerSfxTimer = setTimeout(onDone, 1500);
                     const pr = a.play();
-                    if (pr && typeof pr.catch === 'function') pr.catch(() => {});
-                } catch (e) {}
+                    if (pr && typeof pr.catch === 'function') pr.catch(() => { onDone(); });
+                } catch (e) {
+                    finishAnswerSfx();
+                }
             }
 
             // 手機瀏覽器：第一次使用者操作時，先靜音播放一下音效檔來「解鎖」，之後在任何時間點都能播放
@@ -215,6 +265,7 @@
             }
 
             function playAudioOrTTS(audioUrl, fallbackText, rate = 0.85) {
+                if (micIsCapturing()) return;
                 hideTapToListenButton(true);
                 try { stopSpeechRecognition(); } catch (e) {}
                 stopAllAudioPlayback();
@@ -306,6 +357,7 @@
             }
 
         function speakTTS(text, rate = 0.85) {
+            if (micIsCapturing()) return;
             const cleanText = (text || '').trim();
             if (!cleanText) {
                 releaseAudioPlaybackLock();

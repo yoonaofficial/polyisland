@@ -397,8 +397,12 @@
 
         function nextWordQuestion() { 
             if (ladderSession.active) return ladderAdvance();
-            if (wordIndex < wordQuestions.length - 1) { 
-                wordIndex++; 
-                displayWordQuestion(); 
-            } 
+            const go = () => {
+                if (wordIndex < wordQuestions.length - 1) { 
+                    wordIndex++; 
+                    displayWordQuestion(); 
+                }
+            };
+            if (typeof waitForAnswerSfx === 'function') waitForAnswerSfx(1500).then(go);
+            else go();
         }

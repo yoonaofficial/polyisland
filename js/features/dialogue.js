@@ -357,10 +357,14 @@
         }
 
         function nextChatRound() { 
-            if (chatRoundIndex < chatRounds.length - 1) { 
-                chatRoundIndex++; 
-                displayChatRound(); 
-            } else if (chatRole === 'A') {
-                triggerRoleSwitchAnimation();
-            }
+            const go = () => {
+                if (chatRoundIndex < chatRounds.length - 1) { 
+                    chatRoundIndex++; 
+                    displayChatRound(); 
+                } else if (chatRole === 'A') {
+                    triggerRoleSwitchAnimation();
+                }
+            };
+            if (typeof waitForAnswerSfx === 'function') waitForAnswerSfx(1500).then(go);
+            else go();
         }
