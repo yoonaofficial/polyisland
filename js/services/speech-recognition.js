@@ -340,9 +340,21 @@
                         recognition.onaudiostart = null;
                         recognition.onsoundstart = null;
                         recognition.onspeechstart = null;
+                        try { recognition.stop(); } catch (eStop) {}
                         recognition.abort();
                     } catch (e) {}
                     recognition = null;
+                }
+                if (!soft) {
+                    try {
+                        if (mediaRecorder && mediaRecorder.stream) {
+                            mediaRecorder.stream.getTracks().forEach(function (track) {
+                                try { track.stop(); track.enabled = false; } catch (eTrack) {}
+                            });
+                        }
+                    } catch (e) {}
+                    try { releaseActiveMicStream(); } catch (e) {}
+                    if (typeof noteMicReleased === 'function') noteMicReleased();
                 }
                 // 停止 MediaRecorder（onstop 會組 Blob 並 stop tracks）
                 stopMediaRecording();

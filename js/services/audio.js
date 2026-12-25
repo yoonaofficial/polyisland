@@ -166,6 +166,14 @@
                 } catch (e) {}
                 return false;
             }
+            let micReleasedAt = 0;
+            function noteMicReleased() {
+                micReleasedAt = Date.now();
+            }
+            function micSettleDelayMs() {
+                if (!micReleasedAt) return 0;
+                return Math.max(0, 300 - (Date.now() - micReleasedAt));
+            }
             function finishAnswerSfx() {
                 answerSfxPlaying = false;
                 if (answerSfxTimer) {
@@ -196,6 +204,20 @@
                 // 音效恢復原本音檔模式（內嵌 mp3），不使用合成音效
                 // 錄音進行中不播任何聲音，避免和麥克風搶同一個音訊階段
                 if (micIsCapturing()) return;
+                const settleMs = micSettleDelayMs();
+                if (settleMs > 0) {
+                    const gen = playbackGeneration;
+                    answerSfxPlaying = true;
+                    if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
+                    setTimeout(() => {
+                        if (gen !== playbackGeneration) {
+                            finishAnswerSfx();
+                            return;
+                        }
+                        playSfx(name);
+                    }, settleMs);
+                    return;
+                }
                 try {
                     const a = getSfxPlayer(name);
                     if (!a) return;
@@ -293,6 +315,15 @@
 
             function playAudioOrTTS(audioUrl, fallbackText, rate = 0.85) {
                 if (micIsCapturing()) return;
+                const settleMs = micSettleDelayMs();
+                if (settleMs > 0) {
+                    const gen = playbackGeneration;
+                    setTimeout(() => {
+                        if (gen !== playbackGeneration) return;
+                        playAudioOrTTS(audioUrl, fallbackText, rate);
+                    }, settleMs);
+                    return;
+                }
                 hideTapToListenButton(true);
                 try { stopSpeechRecognition(); } catch (e) {}
                 stopAllAudioPlayback();

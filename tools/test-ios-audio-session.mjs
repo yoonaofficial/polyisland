@@ -145,9 +145,22 @@ async function testStaleSfxDropped() {
   assert(FakeAudio.playCount === before, '換題後不可再補播上一題的答題音');
 }
 
+async function testMicReleaseDelay() {
+  FakeAudio.instances = [];
+  FakeAudio.playCount = 0;
+  const ctx = loadAudioContext();
+  ctx.noteMicReleased();
+  ctx.playSfx('correct');
+  assert(FakeAudio.playCount === 0, '麥克風剛釋放時不可立刻播放答題音');
+  assert(ctx.__busy() === true, '等待麥克風釋放期間仍應鎖住錄音');
+  await new Promise(r => setTimeout(r, 340));
+  assert(FakeAudio.playCount === 1, '麥克風釋放約 300ms 後才播放答題音');
+}
+
 async function main() {
   await testTurnTaking();
   await testStaleSfxDropped();
+  await testMicReleaseDelay();
   if (failures.length) {
     console.error(`\nFAILED: ${failures.length} 項失敗，${passed} 項通過`);
     process.exit(1);
