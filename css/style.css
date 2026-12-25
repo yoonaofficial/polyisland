@@ -3067,15 +3067,30 @@ html.is-keyboard-open #step-quiz-blocks.active .act-row #btn-block-mode-toggle {
 html.is-keyboard-open .shadow-layout.active .challenge-top-bar {
     display: flex !important;
     align-items: center !important;
-    position: absolute !important;
-    top: 0 !important;
-    left: 9px !important;
-    right: 9px !important;
+    justify-content: space-between !important;
+    position: relative !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
     height: 28px !important;
     max-height: 28px !important;
     margin: 0 !important;
+    padding: 0 36px 0 0 !important;
     overflow: hidden !important;
     z-index: 30 !important;
+}
+html.is-keyboard-open .shadow-layout.active .challenge-top-bar .lbl-quiz-info {
+    max-width: 46% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-card .sl-listen-btn {
+    margin-top: 0 !important;
+}
+html.is-keyboard-open .shadow-layout.active .challenge-top-bar .btn-gear {
+    width: 24px !important;
+    height: 24px !important;
 }
 html.is-keyboard-open .shadow-layout.active .timer-progress-wrapper {
     position: absolute !important;
@@ -3114,7 +3129,8 @@ html.is-keyboard-open .shadow-layout.active .sl-slot-trans.sl-word {
     padding-top: 0 !important;
 }
 html.is-keyboard-open #step-quiz-sentence-chat.active .sl-card {
-    padding: 30px 10px 8px 10px !important;
+    padding: 34px 10px 8px 10px !important;
+    min-height: 202px !important;
     margin-top: 0 !important;
     margin-bottom: 0 !important;
 }
@@ -3122,7 +3138,7 @@ html.is-keyboard-open #step-quiz-sentence-chat.active .ans-row {
     margin-top: 0 !important;
 }
 html.is-keyboard-open #step-quiz-word-shadow.active .sl-card {
-    min-height: 198px !important;
+    min-height: 200px !important;
     margin-bottom: 0 !important;
 }
 html.is-keyboard-open .shadow-layout.active .ans-row,
