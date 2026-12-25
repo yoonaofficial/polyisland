@@ -652,8 +652,7 @@
         function isIOSSafariBrowser() {
             const ua = String((typeof navigator !== 'undefined' && navigator.userAgent) || '');
             const iOS = /iP(hone|ad|od)/i.test(ua) || (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-            const safari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|Chrome|Android/i.test(ua);
-            return !!(iOS && safari);
+            return !!iOS;
         }
 
         function getSupportedMimeType() {

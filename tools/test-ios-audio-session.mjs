@@ -293,8 +293,8 @@ async function testSpeechRecoveryThenTyping() {
 
 function testIOSSafariMediaRecorderGuard() {
   const speech = read('js/services/speech-recognition.js');
-  assert(/function isIOSSafariBrowser\(/.test(speech), '應以 UA 判斷 iOS Safari');
-  assert(/if \(!isIOSSafariBrowser\(\)\) \{\s*try \{ startMediaRecording\(\); \}/.test(speech), '只有非 iOS Safari 才啟動備份 MediaRecorder');
+  assert(/function isIOSSafariBrowser\(/.test(speech), '應以 UA 判斷 iOS 瀏覽器');
+  assert(/if \(!isIOSSafariBrowser\(\)\) \{\s*try \{ startMediaRecording\(\); \}/.test(speech), '只有非 iOS 瀏覽器才啟動備份 MediaRecorder');
   assert(/startMediaRecording\(\)/.test(speech), '其他平台仍保留原本的 MediaRecorder 備份錄音');
 
   const context = { navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', platform: 'iPhone', maxTouchPoints: 5 }, console, setTimeout, clearTimeout };
@@ -305,7 +305,15 @@ function testIOSSafariMediaRecorderGuard() {
   assert(context.isIOSSafariBrowser() === true, 'iPhone Safari 應判定為 iOS Safari');
   context.navigator.userAgent = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
   context.navigator.platform = 'Linux armv8l';
-  assert(context.isIOSSafariBrowser() === false, 'Android Chrome 不應套用 iOS Safari 的備份錄音限制');
+  assert(context.isIOSSafariBrowser() === false, 'Android Chrome 不應套用 iOS 的備份錄音限制');
+  context.navigator.userAgent = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0.6099.119 Mobile/15E148 Safari/604.1';
+  context.navigator.platform = 'iPhone';
+  context.navigator.maxTouchPoints = 5;
+  assert(context.isIOSSafariBrowser() === true, 'iPhone 上的 Chrome 也應停用備份 MediaRecorder');
+  context.navigator.userAgent = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15';
+  context.navigator.platform = 'MacIntel';
+  context.navigator.maxTouchPoints = 5;
+  assert(context.isIOSSafariBrowser() === true, 'iPadOS 桌面 UA 且支援觸控時應視為 iOS');
 }
 
 async function testNextButtonLockedDuringSfxWait() {
