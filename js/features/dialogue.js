@@ -357,10 +357,21 @@
         }
 
         function nextChatRound() { 
-            if (chatRoundIndex < chatRounds.length - 1) { 
-                chatRoundIndex++; 
-                displayChatRound(); 
-            } else if (chatRole === 'A') {
-                triggerRoleSwitchAnimation();
-            }
+            if (typeof prepareTypingBoxForNext === 'function') prepareTypingBoxForNext();
+            else if (typeof keepTypingFocus === 'function') keepTypingFocus();
+            if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
+            if (typeof lockNextButtonsForAdvance === 'function' && !lockNextButtonsForAdvance()) return;
+            const go = () => {
+                if (typeof unlockNextButtonsAfterAdvance === 'function') unlockNextButtonsAfterAdvance();
+                if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
+                if (chatRoundIndex < chatRounds.length - 1) { 
+                    chatRoundIndex++; 
+                    displayChatRound();
+                    if (typeof clearTypingInputKeepFocus === 'function') clearTypingInputKeepFocus();
+                } else if (chatRole === 'A') {
+                    triggerRoleSwitchAnimation();
+                }
+            };
+            if (typeof waitForAnswerSfx === 'function') waitForAnswerSfx(1500).then(go);
+            else go();
         }

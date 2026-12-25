@@ -140,7 +140,46 @@
             }
 
             openModal('modal-challenge-settlement');
+            hideQuestionViewsBehindSettlement();
             if (starsCount > 0) triggerFireworks(3500);
+        }
+
+        const SETTLEMENT_QUESTION_PAGES = [
+            'step-quiz-shadow',
+            'step-quiz-word-shadow',
+            'step-quiz-word-choice',
+            'step-quiz-blocks',
+            'step-quiz-sentence-chat',
+            'step-quiz-trace',
+            'step-quiz-ld-card'
+        ];
+
+        function isSettlementOpen() {
+            const modal = byId('modal-challenge-settlement');
+            return !!(modal && modal.classList && modal.classList.contains('show'));
+        }
+
+        function hideQuestionViewsBehindSettlement() {
+            SETTLEMENT_QUESTION_PAGES.forEach(id => {
+                const page = byId(id);
+                if (!page) return;
+                page.classList.remove('active');
+                page.setAttribute('aria-hidden', 'true');
+            });
+            document.querySelectorAll('.btn-nav-next').forEach(btn => {
+                btn.style.display = 'none';
+                btn.disabled = true;
+            });
+        }
+
+        function restoreQuestionViewsAfterSettlement() {
+            SETTLEMENT_QUESTION_PAGES.forEach(id => {
+                const page = byId(id);
+                if (page) page.removeAttribute('aria-hidden');
+            });
+            document.querySelectorAll('.btn-nav-next').forEach(btn => {
+                btn.disabled = false;
+            });
         }
 
         function closeSettlementAndReturn() {

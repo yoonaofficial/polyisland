@@ -1,7 +1,7 @@
 /*
  * ladder.js — 單關三階學習模式（延遲載入）
  * 已依定案更新（2026-12-21）：
- * 1. 保持三階，第 1 階答題不記錄任何 XP。
+ * 1. 標準路線先熱身第 1 階字卡，關卡只考第 2 階；第 1 階不在關卡內作答。
  * 2. 雙軌分流：練習模式（標準路線，可看答案、無淘汰）與挑戰模式（直接挑戰，只考第 3 階、每題一次、答錯不再出現）。
  * 3. 停用舊版 +150/+100/+30/+50/-50 雜項 XP，統一交由結算公式計算。
  * 4. 雙佇列排程：正常出題期冷卻倒數歸零優先插入；收尾期主佇列空時無視間隔依序彈出直到清空。
@@ -12,11 +12,29 @@ var LADDER_ENABLED = !/[?&]ladder=0(&|$)/.test(location.search);
 var LADDER_MODES = ['shadow', 'word_shadow', 'word_choice', 'blocks'];
 const LADDER_HINT_POINTS = 3;          // 每次挑戰的提示點
 const LADDER_ADVANCE_GAP = 3;          // 答對升階／排入後續佇列間隔
-const LADDER_RETRY_GAP = 3;            // 答錯或降級後冷卻間隔（3 題）
+const LADDER_RETRY_GAP = 2;            // 答錯或提示後最短冷卻間隔
+const LADDER_RETRY_GAP_MAX = 4;        // 標準路線錯題重出冷卻上限
 const LADDER_MAX_RETRY = 2;
-const LADDER_SCORED_TIERS = 2;         // 標準路線計分階：第 2 階＋第 3 階（第 1 階不計分）
+const LADDER_SCORED_TIERS = 1;         // 標準路線只考第 2 階
 const LADDER_DIRECT_SCORED_TIERS = 1;  // 直接挑戰只考第 3 階
-const LADDER_RETRY_ROOM_PER_CORE = 2;  // 標準路線每題錯題重出額度
+const LADDER_RETRY_ROOM_PER_CORE = 1;  // 標準路線每題最多再重出 1 次（共 2 次作答）
+const LADDER_STANDARD_QUESTION_CAP = 15; // 舊的標準路線單場上限；現改依題型上限，此常數保留不刪
+const LADDER_STANDARD_QUESTION_CAP_BY_MODE = {
+    word_shadow: 12,   // 單字跟讀
+    word_choice: 14,   // 單字選擇
+    shadow: 12,        // 句子跟讀
+    blocks: 14,        // 字塊重組
+    sentence_chat: 10  // 對話挑戰
+};
+const LADDER_STANDARD_QUESTION_CAP_FALLBACK = 12; // 未知題型
+const LADDER_DIRECT_QUESTION_CAP_BY_MODE = {
+    word_shadow: 8,    // 單字跟讀
+    word_choice: 10,   // 單字選擇
+    shadow: 8,         // 句子跟讀
+    blocks: 10,        // 字塊重組
+    sentence_chat: 6   // 對話挑戰
+};
+const LADDER_DIRECT_QUESTION_CAP_FALLBACK = 8; // 未知題型
 const LADDER_MAX_PRESENT_FACTOR = 4;   // 呈現次數上限安全閥 = 題數 × 4
 const LADDER_PASS_RATIO = 0.6;
 const LADDER_STAR3_MAX_HINTS = 0;
@@ -83,19 +101,117 @@ function ladderRawRows(mode, lesson, unitId) {
 }
 function ladderCoreItems() { return (ladderSession.items || []).filter(i => !i.isReview); }
 function ladderReviewItems() { return (ladderSession.items || []).filter(i => i.isReview); }
-function ladderCoreGradedCap(coreCount, route) {
+function ladderWasWrongBefore(st) {
+    return ladderLastPlayWrong(st, false);
+}
+function ladderWasFailedBefore(st) {
+    return ladderLastPlayWrong(st, true);
+}
+function ladderLastPlayWrong(st, failedOnly) {
+    if (!st) return false;
+    if (st.lastWrong === 1 || st.lastWrong === true) return true;
+    if (st.lastWrong === 0 || st.lastWrong === false) return false;
+    // 舊存檔沒有 lastWrong：已熟練的題不再當錯題；未熟練且累計答錯／提示過的題先視為上次未過。
+    if (st.ok) return false;
+    if (failedOnly) return (Number(st.w) || 0) > 0;
+    return (Number(st.w) || 0) > 0 || (Number(st.h) || 0) > 0;
+}
+function ladderOrderWrongFirst(items) {
+    const wrong = [];
+    const rest = [];
+    (items || []).forEach(it => {
+        if (it && !it.isReview && ladderWasWrongBefore(it.prev)) wrong.push(it);
+        else rest.push(it);
+    });
+    return wrong.concat(rest);
+}
+function ladderDrawOffsetKey(route) {
+    const uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) ? currentUser.uid : 'x';
+    const base = `ladder_draw_offset_${uid}_${ladderSession.lessonKey || ''}`;
+    if (!route || route === 'standard') return base;
+    return `${base}_${route}`;
+}
+function ladderReadDrawOffset(span, route) {
+    if (!span) return 0;
+    try {
+        const raw = Number(localStorage.getItem(ladderDrawOffsetKey(route)) || 0);
+        if (!Number.isFinite(raw) || raw < 0) return 0;
+        return Math.floor(raw) % span;
+    } catch (e) {
+        return 0;
+    }
+}
+function ladderWriteDrawOffset(next, route) {
+    try { localStorage.setItem(ladderDrawOffsetKey(route), String(next)); } catch (e) {}
+}
+function ladderRotateTier(list, need, route, tier) {
+    if (!list.length || need <= 0) return [];
+    const offset = ladderReadDrawOffset(list.length, `${route}_${tier}`);
+    const picked = [];
+    for (let i = 0; i < need && i < list.length; i++) picked.push(list[(offset + i) % list.length]);
+    ladderWriteDrawOffset((offset + picked.length) % list.length, `${route}_${tier}`);
+    return picked;
+}
+function ladderDrawCappedRunItems(orderedCore, cap, wasWrong, route) {
+    const list = orderedCore || [];
+    if (list.length <= cap) return list.slice();
+    const wrong = list.filter(it => wasWrong(it.prev));
+    const neverAsked = list.filter(it => !wasWrong(it.prev) && !it.prev);
+    const asked = list.filter(it => !wasWrong(it.prev) && it.prev);
+    const picked = [];
+    const take = (tierList, tier) => {
+        const room = cap - picked.length;
+        if (room <= 0) return;
+        picked.push(...ladderRotateTier(tierList, room, route, tier));
+    };
+    // 錯題超過上限時，仍留名額給從未出過的題，避免重玩永遠抽不到新題。
+    if (wrong.length >= cap && neverAsked.length) {
+        picked.push(...ladderRotateTier(wrong, cap - 1, route, 'wrong'));
+        picked.push(...ladderRotateTier(neverAsked, 1, route, 'new'));
+        return picked;
+    }
+    take(wrong, 'wrong');
+    take(neverAsked, 'new');
+    take(asked, 'seen');
+    return picked;
+}
+function ladderStandardUniqueDrawCap(mode) {
+    return Math.max(1, ladderStandardQuestionCap(mode) - 1);
+}
+function ladderDrawStandardRunItems(orderedCore, mode) {
+    const list = orderedCore || [];
+    const uniqueCap = ladderStandardUniqueDrawCap(mode);
+    if (list.length <= uniqueCap) return list.slice();
+    return ladderDrawCappedRunItems(list, uniqueCap, ladderWasWrongBefore, 'standard');
+}
+function ladderDrawDirectRunItems(orderedCore, mode) {
+    return ladderDrawCappedRunItems(orderedCore, ladderDirectQuestionCap(mode), ladderWasFailedBefore, 'direct');
+}
+function ladderDirectQuestionCap(mode) {
+    const key = mode || (typeof ladderSession !== 'undefined' && ladderSession.mode) || '';
+    const cap = LADDER_DIRECT_QUESTION_CAP_BY_MODE[key];
+    return (typeof cap === 'number') ? cap : LADDER_DIRECT_QUESTION_CAP_FALLBACK;
+}
+function ladderStandardQuestionCap(mode) {
+    const key = mode || (typeof ladderSession !== 'undefined' && ladderSession.mode) || '';
+    const cap = LADDER_STANDARD_QUESTION_CAP_BY_MODE[key];
+    return (typeof cap === 'number') ? cap : LADDER_STANDARD_QUESTION_CAP_FALLBACK;
+}
+function ladderCoreGradedCap(coreCount, route, mode) {
     const n = Math.max(0, Number(coreCount) || 0);
     const activeRoute = route || (typeof ladderSession !== 'undefined' && ladderSession.route) || 'standard';
-    if (activeRoute === 'direct') return n * LADDER_DIRECT_SCORED_TIERS;
-    return n * LADDER_SCORED_TIERS + n * LADDER_RETRY_ROOM_PER_CORE;
+    if (activeRoute === 'direct') return Math.min(n, ladderDirectQuestionCap(mode)) * LADDER_DIRECT_SCORED_TIERS;
+    const room = n * LADDER_SCORED_TIERS + n * LADDER_RETRY_ROOM_PER_CORE;
+    return Math.min(ladderStandardQuestionCap(mode), room);
+}
+function ladderRetryCooldown() {
+    return LADDER_RETRY_GAP + Math.floor(Math.random() * (LADDER_RETRY_GAP_MAX - LADDER_RETRY_GAP + 1));
 }
 function ladderStartingLevel(st, route, mode) {
     // 直接挑戰每場固定第 3 階，忽略舊的 lv／ok；熟練狀態只留給複習挑題。
     if (route === 'direct') return 3;
-    let lv = st ? Math.max(1, Math.min(3, st.lv || 1)) : 1;
-    if (st && st.ok) lv = 3;
-    if (mode === 'blocks') lv = Math.max(lv, 2);
-    return lv;
+    // 標準路線關卡只考第 2 階；第 1 階改在進關前熱身字卡。
+    return 2;
 }
 function ladderFilterOpenItems(queue) {
     return (queue || []).filter(i => !i.mastered && !i.review);
@@ -203,7 +319,8 @@ function ladderBuildStateMap(items, total) {
         if (it.touched) {
             st = {
                 lv: Math.max(1, Math.min(3, it.lv)), ok: it.mastered ? 1 : 0,
-                w: ((it.prev && it.prev.w) || 0) + it.wrong, h: ((it.prev && it.prev.h) || 0) + it.hints, xp: (it.xpAwarded || (it.prev && it.prev.xp)) ? 1 : 0, t: Date.now()
+                w: ((it.prev && it.prev.w) || 0) + it.wrong, h: ((it.prev && it.prev.h) || 0) + it.hints, xp: (it.xpAwarded || (it.prev && it.prev.xp)) ? 1 : 0, t: Date.now(),
+                lastWrong: (it.lastWrong === 0 || it.lastWrong === 1) ? it.lastWrong : ((it.prev && (it.prev.lastWrong === 0 || it.prev.lastWrong === 1)) ? it.prev.lastWrong : 0)
             };
             write[it.stateKey || it.key] = st;
         } else if (it.prev) { st = it.prev; }
@@ -218,7 +335,8 @@ async function ladderSaveState() {
     if (!currentUser || !S.lessonKey) return;
     const uid = currentUser.uid;
     window.currentUserData.lessonSummary = window.currentUserData.lessonSummary || {};
-    const groups = [{ lessonKey: S.lessonKey, items: ladderCoreItems(), total: S.totalItems, isCurrent: true }];
+    const saveCore = (S.coreBank && S.coreBank.length) ? S.coreBank : ladderCoreItems();
+    const groups = [{ lessonKey: S.lessonKey, items: saveCore, total: S.bankTotal || S.totalItems, isCurrent: true }];
     const reviewGroups = {};
     ladderReviewItems().forEach(it => {
         if (!reviewGroups[it.originLessonKey]) {
@@ -301,7 +419,7 @@ async function ladderLoadReviewItems(coreCount, coreIds) {
         seen.add(c.rawId);
         let lv = Math.max(1, Math.min(3, c.st.lv || 1));
         if (S.route === 'direct') lv = 3;
-        else if (S.mode === 'blocks') lv = Math.max(lv, 2);
+        else lv = 2;
         picked.push({
             key: `R:${c.lessonKey}:${c.stateKey}`, stateKey: c.stateKey, ref: ladderReviewRef(S.mode, c.row, c.idx),
             idx: coreCount + picked.length, prev: c.st, lv, mastered: false, review: false,
@@ -342,6 +460,7 @@ function ladderShowRouteModal() {
 }
 
 async function ladderChooseRoute(route) {
+    if (typeof focusTypingInputFromStartGesture === 'function') focusTypingInputFromStartGesture();
     const e = ladderPendingEntry;
     if (!e) return;
     if (route === 'direct' && typeof getHearts === 'function' && getHearts() <= 0) {
@@ -425,6 +544,7 @@ async function ladderOpenFlashcards() {
 }
 function ladderBackFromList() { goToStep('step-lesson'); }
 function ladderStartFromList() {
+    if (typeof focusTypingInputFromStartGesture === 'function') focusTypingInputFromStartGesture();
     const e = ladderPendingEntry;
     if (e && e.canLadder === false && typeof openOldModeTypeModal === 'function') openOldModeTypeModal(e.unitId, e.lesson, e.mode, e.label);
     else ladderShowRouteModal();
@@ -484,7 +604,18 @@ async function ladderBegin() {
     });
     S.totalItems = S.items.length;
     S.items = S.items.concat(reviewItems);
-    S.mainQueue = ladderCoreItems();
+    const warmupCore = ladderCoreItems();
+    S.coreBank = warmupCore.slice();
+    S.bankTotal = warmupCore.length;
+    // 第 2 次以後：先前答錯或用過提示的核心題先出，其餘維持原順序。第一次沒有舊紀錄，順序不變。
+    const orderedCore = ladderOrderWrongFirst(warmupCore);
+    // 標準路線題數超過題型上限時，本場只抽出上限題數；錯題優先，其餘用輪替補滿。
+    const runCore = (S.route === 'standard')
+        ? ladderDrawStandardRunItems(orderedCore, S.mode)
+        : (S.route === 'direct' ? ladderDrawDirectRunItems(orderedCore, S.mode) : orderedCore);
+    S.items = runCore.concat(ladderReviewItems());
+    S.totalItems = runCore.length;
+    S.mainQueue = runCore.slice();
     S.cooldownQueue = [];
     S.reviewQueue = ladderReviewItems();
     S.reviewCooldownQueue = [];
@@ -492,7 +623,7 @@ async function ladderBegin() {
     S.phase = 'ladder';
 
     const warm = (S.route === 'standard' && LADDER_WARMUP_ENABLED)
-        ? ladderCoreItems().filter(i => i.lv === 1 || (S.mode === 'blocks' && !(i.prev && i.prev.ok)))
+        ? orderedCore
         : [];
     if (warm.length) ladderShowCardPage(warm, { mode: 'warmup', onDone: () => ladderPresentNext() });
     else ladderPresentNext();
@@ -515,14 +646,30 @@ function ladderPickNext() {
     return ladderPickFromQueues('reviewQueue', 'reviewCooldownQueue');
 }
 
+function ladderDropUnaskedForReaskRoom() {
+    const S = ladderSession;
+    if (!S.active || S.route !== 'standard') return;
+    const pending = (S.cooldownQueue || []).filter(i => !i.mastered && !i.review);
+    if (!pending.length) return;
+    const cap = ladderCoreGradedCap(S.bankTotal || S.totalItems, 'standard', S.mode);
+    const slots = cap - (S.coreGradedPresented || 0);
+    const unasked = (S.mainQueue || []).filter(i => !i.touched && !i.mastered && !i.review);
+    let roomForUnasked = Math.max(0, slots - pending.length);
+    while (unasked.length > roomForUnasked) {
+        const drop = unasked.pop();
+        S.mainQueue = (S.mainQueue || []).filter(i => i !== drop);
+        S.items = (S.items || []).filter(i => i !== drop);
+    }
+}
 function ladderPresentNext() {
     const S = ladderSession;
     if (!S.active) return;
+    ladderDropUnaskedForReaskRoom();
     if (S.phase === 'ladder') {
         if (!ladderCorePhaseOpen() && !S.reviewWarmupDone) {
             S.reviewWarmupDone = true;
             const warm = (S.route === 'standard' && LADDER_WARMUP_ENABLED)
-                ? ladderReviewItems().filter(i => !i.mastered && i.lv === 1)
+                ? ladderReviewItems().filter(i => !i.mastered)
                 : [];
             if (warm.length) {
                 ladderShowCardPage(warm, { mode: 'warmup', onDone: () => ladderPresentNext() });
@@ -616,10 +763,27 @@ function ladderStopFluencyOnSubmit() {
 function ladderAdvance() {
     const S = ladderSession;
     const c = S.current;
-    if (!S.active || !c) return;
-    ladderStopFluency(true);
-    ladderResolveLadderAnswer(c);
-    ladderPresentNext();
+    if (typeof prepareTypingBoxForNext === 'function') prepareTypingBoxForNext();
+    else if (typeof keepTypingFocus === 'function') keepTypingFocus();
+    if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
+    if (!S.active || !c || S.advanceWaiting) return;
+    if (typeof lockNextButtonsForAdvance === 'function' && !lockNextButtonsForAdvance()) return;
+    const proceed = () => {
+        S.advanceWaiting = false;
+        if (typeof unlockNextButtonsAfterAdvance === 'function') unlockNextButtonsAfterAdvance();
+        if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
+        if (!S.active || S.current !== c) return;
+        ladderStopFluency(true);
+        ladderResolveLadderAnswer(c);
+        ladderPresentNext();
+        if (typeof clearTypingInputKeepFocus === 'function') clearTypingInputKeepFocus();
+    };
+    if (typeof waitForAnswerSfx === 'function') {
+        S.advanceWaiting = true;
+        waitForAnswerSfx(1500).then(proceed);
+        return;
+    }
+    proceed();
 }
 
 function ladderResolveLadderAnswer(c) {
@@ -661,6 +825,9 @@ function ladderResolveLadderAnswer(c) {
         if (!clean) {
             it.wrong++;
             S.totalWrongCount++;
+            it.lastWrong = 1;
+        } else {
+            it.lastWrong = 0;
         }
         if (clean) it.mastered = true;
         else it.review = true;
@@ -669,11 +836,12 @@ function ladderResolveLadderAnswer(c) {
     }
 
     if (clean) {
+        it.lastWrong = 0;
         S.combo++;
         S.bestCombo = Math.max(S.bestCombo, S.combo);
 
         if (stage === 1) {
-            // 第一階不記錄任何 XP，答對直接升到第 2 階並排回主佇列尾端
+            // 標準路線關卡不再出第 1 階；若舊流程落到這裡，改以第 2 階重出
             it.lv = 2;
             S[mainName].push(it);
         } else if (stage === 2) {
@@ -688,8 +856,7 @@ function ladderResolveLadderAnswer(c) {
                     else S.practiceRetryOrHint++;
                 }
             }
-            it.lv = 3;
-            S[mainName].push(it); // 排入後續題序（高難度）
+            it.mastered = it.isReview ? true : !!it.midFirstPassed; // 熟練＝第 2 階首次無提示答對
         } else if (stage >= 3) {
             if (!it.isReview) {
                 if (!it.highAttempted) {
@@ -705,6 +872,7 @@ function ladderResolveLadderAnswer(c) {
         }
     } else if (c.passed) {
         // 練習模式使用提示答對：不影響首次答對，記為重出/提示次數，間隔 3 題重出
+        it.lastWrong = 1;
         S.combo = 0;
         if (!it.isReview && stage >= 2) {
             if (stage === 2 && !it.midAttempted) it.midAttempted = true;
@@ -712,18 +880,17 @@ function ladderResolveLadderAnswer(c) {
             if (!isDirect) S.practiceRetryOrHint++;
         }
         it.retries++;
-        if (isDirect && it.retries >= 2) {
-            it.review = true;
-        } else if (!isDirect && it.retries > LADDER_MAX_RETRY) {
+        if (it.retries >= 2) {
             it.review = true;
         } else {
-            it.cooldown = LADDER_RETRY_GAP;
+            it.cooldown = isDirect ? LADDER_RETRY_GAP : ladderRetryCooldown();
             S[coolName].push(it);
         }
     } else {
         // 答錯
         S.combo = 0;
         it.wrong++;
+        it.lastWrong = 1;
         S.totalWrongCount++;
         if (!it.isReview && stage >= 2) {
             if (stage === 2 && !it.midAttempted) it.midAttempted = true;
@@ -731,28 +898,16 @@ function ladderResolveLadderAnswer(c) {
         }
         it.retries++;
 
-        const remainingPool = S[mainName].length + S[coolName].length;
-        const presented = it.isReview ? (S.reviewGradedPresented || 0) : (S.coreGradedPresented || 0);
-        const cap = it.isReview ? Number.POSITIVE_INFINITY : ladderCoreGradedCap(S.totalItems);
-        const canRequeueBecauseShort = (presented + remainingPool) < cap;
         if (isDirect) {
-            // 挑戰模式：第 2 次答錯不再出現（除非本類題目仍有剩餘名額）
-            if (it.retries >= 2 && !canRequeueBecauseShort) {
-                it.review = true;
-            } else {
-                it.lv = 2; // 高答錯跳回中難度；中答錯維持中難度
-                it.cooldown = LADDER_RETRY_GAP;
-                S[coolName].push(it);
-            }
+            // 直接挑戰維持每題一次、答錯不再出現
+            it.review = true;
+        } else if (it.retries >= 2) {
+            // 標準路線：第二次答錯結束該題
+            it.review = true;
         } else {
-            // 練習模式：第 2 次答錯也不再出現（除非本類題目仍有剩餘名額）
-            it.lv = Math.max(S.mode === 'blocks' ? 2 : 1, it.lv - 1);
-            if (it.retries >= 2 && !canRequeueBecauseShort) {
-                it.review = true;
-            } else {
-                it.cooldown = LADDER_RETRY_GAP;
-                S[coolName].push(it);
-            }
+            it.lv = 2;
+            it.cooldown = ladderRetryCooldown();
+            S[coolName].push(it);
         }
     }
 
@@ -789,10 +944,10 @@ function ladderComputeStars() {
         if (h / N >= 0.5) return 1;
         return 0;
     }
-    // 練習模式：依掌握度（熟練比例）正常給星（>=90% 3星, >=75% 2星, >=60% 1星）
+    // 標準路線：依第 2 階首次無提示熟練比例給星（>=90% 3星, >=80% 2星, >=60% 1星）
     const pct = ladderMasteryPercent();
     if (pct >= 90) return 3;
-    if (pct >= 75) return 2;
+    if (pct >= 80) return 2;
     if (pct >= 60) return 1;
     return 0;
 }
@@ -832,7 +987,7 @@ function ladderRenderSettlement(info) {
     if (info.route === 'direct') {
         lines.push(`🎯 第 3 階首次答對：${info.firstPassHigh}/${info.total}`);
     } else {
-        lines.push(`📘 練習首次無提示：中 ${info.practiceFirstMid}/${info.total}｜高 ${info.practiceFirstHigh}/${info.total}`);
+        lines.push(`📘 練習首次無提示：第 2 階 ${info.practiceFirstMid}/${info.total}`);
         if (info.isDecayFallback) lines.push(`⚠️ 已進入熟練衰減階段，改發保底獎勵`);
     }
     lines.push(`💡 使用提示點 ${info.hints} 個`);
@@ -851,6 +1006,8 @@ async function ladderFinish() {
     S.finishing = true;
     S.phase = 'done';
     ladderStopFluency(true);
+    const askedCore = ladderCoreItems().filter(i => i.touched).length;
+    if (askedCore > 0) S.totalItems = askedCore;
     S.result = { stars: ladderComputeStars() };
     if (S.route === 'direct' && S.result.stars === 0 && typeof consumeHeartForDirectFail === 'function') await consumeHeartForDirectFail();
     await ladderSaveState();
@@ -866,6 +1023,7 @@ function ladderPostFinish() {
 function ladderAbort() {
     const S = ladderSession;
     if (!S.active) return;
+    if (typeof hideTapToListenButton === 'function') hideTapToListenButton(true);
     ladderStopFluency(true);
     if (S.route === 'direct' && S.presented > 0 && typeof consumeHeartForDirectFail === 'function') consumeHeartForDirectFail();
     if (S.items && S.items.some(i => i.touched)) ladderSaveState();

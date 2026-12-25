@@ -159,7 +159,8 @@
                 if (rec) setClass(meta.ansRow, 'is-mic-trouble', /麥克風|語音辨識|權限|中斷|逾時/.test(recText));
             }
             if (meta.typingBox) {
-                setDisplay(meta.typingBox, answered ? 'none' : 'flex');
+                const keepTyping = document.body.dataset.answerMode === 'type';
+                setDisplay(meta.typingBox, answered && !keepTyping ? 'none' : 'flex');
             }
             const micGroup = meta.ansRow ? meta.ansRow.querySelector('.ans-mic') : null;
             if (micGroup) {
@@ -237,7 +238,7 @@
             };
             __answerModeEls.boxes.forEach(box => {
                 const answered = !!box.closest('.ans-row')?.classList.contains('is-answered');
-                setDisplay(box, answered ? 'none' : 'flex');
+                setDisplay(box, answered && answerInputMode !== 'type' ? 'none' : 'flex');
                 const input = box.querySelector('.answer-typing-input');
                 if (input && input.value) input.value = '';
             });
@@ -261,6 +262,17 @@
             const key = (currentConfig.mode === 'word_shadow') ? 'word-shadow' :
                         (currentConfig.mode === 'sentence_chat') ? 'chat' : 'shadow';
             return byId('input-answer-typed-' + key);
+        }
+
+        function switchAnswerModeToTyping() {
+            if (answerInputMode === 'type') {
+                applyAnswerModeUI();
+                markTypingAutoFallback();
+                return;
+            }
+            answerInputMode = 'type';
+            applyAnswerModeUI();
+            markTypingAutoFallback();
         }
 
         function toggleAnswerMode() {
@@ -320,6 +332,7 @@
         }
 
         function submitTypedAnswer() {
+            if (typeof keepTypingFocus === 'function') keepTypingFocus();
             const input = getActiveTypedInput();
             const typed = input ? input.value.trim() : '';
             if (!typed) {
@@ -342,8 +355,78 @@
             evaluateUserSpeech();
 
             // 送出後輸入框由「辨識結果」取代（同一個位置）
-            if (input) { input.blur(); }   // 答題後保留答題框與輸入內容
+            if (answerInputMode !== 'type' && input) { input.blur(); }   // 語音模式維持原本收起鍵盤
+            else {
+                lockTypingAfterAnswer();
+                keepTypingFocus();
+            }
             syncMicButtonsForAnswerMode();
+        }
+
+        let typingFocusFromGesture = false;
+        let typingAutoFallback = false;
+
+        function visibleTypingInput() {
+            const page = document.querySelector('.step-page.active');
+            if (!page) return null;
+            if (page.id === 'step-quiz-word-choice') return document.getElementById('input-word-choice-typed');
+            if (page.id === 'step-quiz-blocks') return document.getElementById('input-block-typed');
+            return page.querySelector('.answer-typing-input');
+        }
+
+        function keepTypingFocus() {
+            const input = visibleTypingInput();
+            if (!input || input.disabled) return;
+            try { input.focus({ preventScroll: true }); } catch (e) { try { input.focus(); } catch (e2) {} }
+        }
+
+        let typingLockedAfterAnswer = false;
+
+        function lockTypingAfterAnswer() {
+            typingLockedAfterAnswer = true;
+        }
+
+        function prepareTypingBoxForNext() {
+            typingLockedAfterAnswer = false;
+            document.querySelectorAll('.answer-typing-box').forEach(box => { box.style.display = 'flex'; });
+            document.querySelectorAll('.ans-row.is-answered, .act-row.is-answered').forEach(el => el.classList.remove('is-answered'));
+            keepTypingFocus();
+        }
+
+        document.addEventListener('beforeinput', (e) => {
+            if (!typingLockedAfterAnswer) return;
+            const el = e.target;
+            if (el && el.matches && el.matches('.answer-typing-input, #input-word-choice-typed, #input-block-typed')) {
+                e.preventDefault();
+            }
+        }, true);
+
+        function clearTypingInputKeepFocus() {
+            const inputs = [
+                byId('input-answer-typed-shadow'),
+                byId('input-answer-typed-word-shadow'),
+                byId('input-answer-typed-chat'),
+                byId('input-word-choice-typed'),
+                byId('input-block-typed')
+            ];
+            inputs.forEach(input => { if (input) input.value = ''; });
+            if (typingAutoFallback) return;
+            if (typingFocusFromGesture || answerInputMode === 'type') keepTypingFocus();
+        }
+
+        function focusTypingInputFromStartGesture() {
+            typingFocusFromGesture = true;
+            typingAutoFallback = false;
+            keepTypingFocus();
+        }
+
+        function markTypingAutoFallback() {
+            typingAutoFallback = true;
+            typingFocusFromGesture = false;
+            document.querySelectorAll('.answer-typing-input, #input-word-choice-typed, #input-block-typed').forEach(input => {
+                input.classList.add('is-typing-hint');
+                input.setAttribute('placeholder', '點這裡打字');
+            });
         }
 
         async function toggleRecording() {
@@ -393,33 +476,109 @@
         (function initUnifiedAnswerGuards() {
             document.addEventListener('pointerdown', (e) => {
                 const micBtn = e.target && e.target.closest && e.target.closest('.btn-record');
-                if (!micBtn) return;
+                const keepBtn = e.target && e.target.closest && e.target.closest('.btn-nav-next, .answer-submit-btn, #btn-check-block, #btn-submit-word-choice-typed');
+                if (!micBtn && !keepBtn) return;
                 const activeEl = document.activeElement;
-                if (activeEl && activeEl.matches && activeEl.matches('.answer-typing-input')) {
+                if (activeEl && activeEl.matches && activeEl.matches('.answer-typing-input, #input-word-choice-typed, #input-block-typed')) {
                     e.preventDefault();
                 }
             }, { capture: true });
 
             const vv = window.visualViewport;
-            if (!vv) return;
             let rafId = 0;
             const updateOffset = () => {
                 rafId = 0;
                 const activeEl = document.activeElement;
                 const isTyping = !!(activeEl && activeEl.matches && activeEl.matches('input, textarea'));
-                const rawOffset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+                const viewH = vv ? vv.height : window.innerHeight;
+                const viewTop = vv ? vv.offsetTop : 0;
+                const rawOffset = Math.max(0, Math.round(window.innerHeight - viewH - viewTop));
                 const kbOffset = (isTyping && rawOffset > 60) ? rawOffset : 0;
+                const page = document.querySelector('.step-page.active');
+                const btn = page && page.querySelector('.answer-submit-btn, #btn-check-block, #btn-submit-word-choice-typed, .btn-nav-next');
+                const btnH = btn && btn.getBoundingClientRect().height ? Math.round(btn.getBoundingClientRect().height) : 44;
                 document.documentElement.style.setProperty('--kb-offset', kbOffset + 'px');
+                document.documentElement.style.setProperty('--vvh', Math.round(viewH) + 'px');
+                document.documentElement.style.setProperty('--vvtop', Math.round(viewTop) + 'px');
+                document.documentElement.style.setProperty('--answer-btn-h', btnH + 'px');
                 document.documentElement.classList.toggle('is-keyboard-open', kbOffset > 0);
+                syncLevelColumn();
+                syncQuestionScroll();
             };
+
+            function syncLevelColumn() {
+                const page = document.querySelector('.step-page.active');
+                if (!page) return;
+                const card = page.querySelector('.sl-card, .trace-card, .grammar-dialog-box, .ld-word-row, .ld-list-head');
+                if (!card) return;
+                const rect = card.getBoundingClientRect();
+                if (rect.width < 1) return;
+                const root = document.documentElement;
+                root.style.setProperty('--level-col-left', rect.left + 'px');
+                root.style.setProperty('--level-col-right', Math.max(0, window.innerWidth - rect.right) + 'px');
+            }
+            window.syncLevelColumn = syncLevelColumn;
+
+            function syncQuestionScroll() {
+                const page = document.querySelector('.step-page.active');
+                const card = page && page.querySelector('.sl-card');
+                const input = visibleTypingInput();
+                const row = input && (input.closest('.ans-row, .wc-zone, .blk-stage') || input);
+                if (row) {
+                    row.style.position = '';
+                    row.style.top = '';
+                    row.style.left = '';
+                    row.style.right = '';
+                    row.style.height = '';
+                    row.style.width = '';
+                }
+                if (card) {
+                    card.classList.remove('is-question-scroll');
+                    card.style.maxHeight = '';
+                    card.style.height = '';
+                    card.style.overflowY = '';
+                }
+                if (!card || !input || !document.documentElement.classList.contains('is-keyboard-open')) return;
+                const submit = page.querySelector('.answer-submit-btn, #btn-check-block, #btn-submit-word-choice-typed');
+                if (!submit || getComputedStyle(submit).display === 'none') return;
+                const submitTop = submit.getBoundingClientRect().top;
+                const inputTop = submitTop - 38;
+                const cardTop = card.getBoundingClientRect().top;
+                if (cardTop + card.scrollHeight <= inputTop + 0.5) return;
+                if (row) {
+                    const cardRect = card.getBoundingClientRect();
+                    row.style.position = 'fixed';
+                    row.style.left = cardRect.left + 'px';
+                    row.style.right = Math.max(0, window.innerWidth - cardRect.right) + 'px';
+                    row.style.width = 'auto';
+                    row.style.top = inputTop + 'px';
+                    row.style.height = '38px';
+                }
+                card.classList.add('is-question-scroll');
+                const scrollH = Math.max(0, inputTop - cardTop) + 'px';
+                card.style.height = scrollH;
+                card.style.maxHeight = scrollH;
+                card.style.overflowY = 'auto';
+            }
+            window.syncQuestionScroll = syncQuestionScroll;
             const scheduleUpdate = () => {
                 if (rafId) return;
                 rafId = requestAnimationFrame(updateOffset);
             };
-            vv.addEventListener('resize', scheduleUpdate, { passive: true });
-            vv.addEventListener('scroll', scheduleUpdate, { passive: true });
-            document.addEventListener('focusin', scheduleUpdate, { passive: true });
+            if (vv) {
+                vv.addEventListener('resize', scheduleUpdate, { passive: true });
+                vv.addEventListener('scroll', scheduleUpdate, { passive: true });
+            }
+            window.addEventListener('resize', scheduleUpdate, { passive: true });
+            document.addEventListener('focusin', (e) => {
+                scheduleUpdate();
+                const el = e.target;
+                if (el && el.matches && el.matches('.answer-typing-input, #input-word-choice-typed, #input-block-typed')) {
+                    try { window.scrollTo(0, 0); } catch (err) {}
+                }
+            }, { passive: true });
             document.addEventListener('focusout', () => setTimeout(scheduleUpdate, 120), { passive: true });
+            updateOffset();
         })();
 
 

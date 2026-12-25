@@ -425,6 +425,7 @@ function displayQuestion() {
         }
 
         function checkBlockAnswer() {
+            if (typeof keepTypingFocus === 'function') keepTypingFocus();
             if (isCurrentQuestionAnswered) return;
             const q = questions[currentIndex];
             if (!q) return;
@@ -434,6 +435,11 @@ function displayQuestion() {
 
             const typedInput = byId('input-block-typed');
             if (typedInput) typedInput.disabled = true;
+            if (typedInput && typeof blockInputMode !== 'undefined' && blockInputMode === 'type') {
+                typedInput.disabled = false;
+                if (typeof lockTypingAfterAnswer === 'function') lockTypingAfterAnswer();
+                if (typeof keepTypingFocus === 'function') keepTypingFocus();
+            }
 
             const typedVal = typedInput ? typedInput.value.trim() : "";
             let userSentence = "";
@@ -533,9 +539,20 @@ function displayQuestion() {
         }
 
         function nextQuestion() { 
+            if (typeof prepareTypingBoxForNext === 'function') prepareTypingBoxForNext();
+            else if (typeof keepTypingFocus === 'function') keepTypingFocus();
+            if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
             if (ladderSession.active) return ladderAdvance();
-            if (currentIndex < questions.length - 1) { 
-                currentIndex++; 
-                displayQuestion(); 
-            } 
+            if (typeof lockNextButtonsForAdvance === 'function' && !lockNextButtonsForAdvance()) return;
+            const go = () => {
+                if (typeof unlockNextButtonsAfterAdvance === 'function') unlockNextButtonsAfterAdvance();
+                if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
+                if (currentIndex < questions.length - 1) { 
+                    currentIndex++; 
+                    displayQuestion();
+                    if (typeof clearTypingInputKeepFocus === 'function') clearTypingInputKeepFocus();
+                }
+            };
+            if (typeof waitForAnswerSfx === 'function') waitForAnswerSfx(1500).then(go);
+            else go();
         }

@@ -23,23 +23,112 @@
 
             // 手機瀏覽器規定：第一次使用者操作時先「解鎖」音訊，之後自動播放才不會被擋
             let audioUnlocked = false;
+            let pendingPlayback = null;
+            let audioBusyWatchdog = null;
+            function clearAudioBusyWatchdog() {
+                if (audioBusyWatchdog) {
+                    clearTimeout(audioBusyWatchdog);
+                    audioBusyWatchdog = null;
+                }
+            }
+            function armAudioBusyWatchdog(ms) {
+                clearAudioBusyWatchdog();
+                audioBusyWatchdog = setTimeout(() => {
+                    audioBusyWatchdog = null;
+                    if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(false);
+                }, ms || 8000);
+            }
+            function releaseAudioPlaybackLock() {
+                clearAudioBusyWatchdog();
+                if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(false);
+            }
             function unlockAudioOnce() {
-                if (audioUnlocked) return;
+                const firstUnlock = !audioUnlocked;
                 audioUnlocked = true;
-                unlockSfxPlayers();
+                if (firstUnlock) {
+                    unlockSfxPlayers();
+                    unlockSfxContext();
+                    try {
+                        if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+                            const u = new SpeechSynthesisUtterance(' ');
+                            u.volume = 0;
+                            window.speechSynthesis.speak(u);
+                        }
+                    } catch (e) {}
+                    try {
+                        const a = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=');
+                        a.volume = 0;
+                        const pr = a.play();
+                        if (pr && typeof pr.catch === 'function') pr.catch(() => {});
+                    } catch (e) {}
+                }
+                // 自動播放被擋時改由「點我聽」接手，避免任意點擊造成重複播放
+            }
+
+            let tapToListenBusy = false;
+            let playbackGeneration = 0;
+            function ensureTapToListenButton() {
+                let btn = document.getElementById('btn-tap-to-listen');
+                if (btn) return btn;
+                btn = document.createElement('button');
+                btn.id = 'btn-tap-to-listen';
+                btn.type = 'button';
+                btn.className = 'btn-tap-to-listen';
+                btn.textContent = '點我聽';
+                btn.setAttribute('aria-label', '點我聽');
+                btn.style.display = 'none';
+                btn.addEventListener('click', playPendingAudioFromTap);
+                document.body.appendChild(btn);
+                return btn;
+            }
+            function showTapToListenButton() {
+                const btn = ensureTapToListenButton();
+                btn.style.display = 'flex';
+            }
+            function hideTapToListenButton(clearPending) {
+                const btn = document.getElementById('btn-tap-to-listen');
+                if (btn) btn.style.display = 'none';
+                if (clearPending) pendingPlayback = null;
+            }
+            function playPendingAudioFromTap(ev) {
+                if (ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                }
+                if (tapToListenBusy) return;
+                const queued = pendingPlayback;
+                if (!queued) {
+                    hideTapToListenButton(false);
+                    return;
+                }
+                tapToListenBusy = true;
+                pendingPlayback = null;
+                hideTapToListenButton(false);
+                unlockAudioOnce();
+                playAudioOrTTS(queued.audioUrl, queued.fallbackText, queued.rate);
+                setTimeout(() => { tapToListenBusy = false; }, 500);
+            }
+            let currentSfxPlayer = null;
+            let currentSfxGeneration = 0;
+            function stopCurrentAnswerSfx() {
+                const a = currentSfxPlayer;
+                currentSfxPlayer = null;
+                if (!a) return;
                 try {
-                    if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
-                        const u = new SpeechSynthesisUtterance(' ');
-                        u.volume = 0;
-                        window.speechSynthesis.speak(u);
-                    }
+                    a.onended = null;
+                    a.pause();
+                    a.currentTime = 0;
                 } catch (e) {}
-                try {
-                    const a = new Audio('data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=');
-                    a.volume = 0;
-                    const pr = a.play();
-                    if (pr && typeof pr.catch === 'function') pr.catch(() => {});
-                } catch (e) {}
+                finishAnswerSfx();
+            }
+            function noteQuestionAudioChanged() {
+                playbackGeneration++;
+                hideTapToListenButton(true);
+                if (currentSfxSource) {
+                    try { currentSfxSource.onended = null; currentSfxSource.stop(); } catch (e) {}
+                    currentSfxSource = null;
+                }
+                stopCurrentAnswerSfx();
             }
             ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => {
                 document.addEventListener(ev, unlockAudioOnce, { passive: true, capture: true });
@@ -73,18 +162,201 @@
                 return sfxPlayers[name];
             }
 
+            let answerSfxPlaying = false;
+            let answerSfxWaiters = [];
+            let answerSfxTimer = null;
+            function micIsCapturing() {
+                try {
+                    if (typeof isRecording !== 'undefined' && isRecording) return true;
+                } catch (e) {}
+                return false;
+            }
+            let micReleasedAt = 0;
+            function noteMicReleased() {
+                micReleasedAt = Date.now();
+                resumeSfxContext();
+            }
+            let sfxAudioContext = null;
+            const sfxBuffers = {};
+            let currentSfxSource = null;
+            function resumeSfxContext() {
+                if (sfxAudioContext && sfxAudioContext.state !== 'running') {
+                    try {
+                        const resumed = sfxAudioContext.resume();
+                        if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
+                    } catch (e) {}
+                }
+            }
+            function resumeSfxContextReady() {
+                if (!sfxAudioContext) return Promise.resolve(false);
+                if (sfxAudioContext.state === 'running') return Promise.resolve(true);
+                let resumeResult = null;
+                try { resumeResult = sfxAudioContext.resume(); } catch (e) { return Promise.resolve(false); }
+                return Promise.race([
+                    Promise.resolve(resumeResult).then(() => sfxAudioContext.state === 'running').catch(() => false),
+                    new Promise(resolve => setTimeout(() => resolve(!!sfxAudioContext && sfxAudioContext.state === 'running'), 300))
+                ]);
+            }
+            function unlockSfxContext() {
+                try {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return;
+                    if (!sfxAudioContext) sfxAudioContext = new AC();
+                    resumeSfxContext();
+                    ['correct', 'warning'].forEach(name => {
+                        if (sfxBuffers[name] || !SFX_DATA[name] || typeof fetch !== 'function') return;
+                        fetch(SFX_DATA[name]).then(res => res.arrayBuffer()).then(buf => sfxAudioContext.decodeAudioData(buf)).then(decoded => {
+                            sfxBuffers[name] = decoded;
+                        }).catch(() => {});
+                    });
+                } catch (e) {}
+            }
+            function playSfxBuffer(name, gen, onDone) {
+                if (!sfxAudioContext || !sfxBuffers[name]) return false;
+                try {
+                    resumeSfxContext();
+                    const src = sfxAudioContext.createBufferSource();
+                    const gain = sfxAudioContext.createGain();
+                    gain.gain.value = SFX_VOLUME;
+                    src.buffer = sfxBuffers[name];
+                    src.connect(gain);
+                    gain.connect(sfxAudioContext.destination);
+                    currentSfxSource = src;
+                    currentSfxGeneration = gen;
+                    src.onended = () => {
+                        if (currentSfxSource === src) currentSfxSource = null;
+                        onDone();
+                    };
+                    src.start(0);
+                    return true;
+                } catch (e) {
+                    return false;
+                }
+            }
+            function micSettleDelayMs() {
+                if (!micReleasedAt) return 0;
+                return Math.max(0, 300 - (Date.now() - micReleasedAt));
+            }
+            function finishAnswerSfx() {
+                answerSfxPlaying = false;
+                if (answerSfxTimer) {
+                    clearTimeout(answerSfxTimer);
+                    answerSfxTimer = null;
+                }
+                const waiters = answerSfxWaiters;
+                answerSfxWaiters = [];
+                waiters.forEach(fn => { try { fn(); } catch (e) {} });
+                if (typeof setAudioPlaybackBusy === 'function' && !currentAudioInstance && !activeSpeechUtterance) {
+                    setAudioPlaybackBusy(false);
+                }
+            }
+            let nextAdvanceLocked = false;
+            function lockNextButtonsForAdvance() {
+                if (nextAdvanceLocked) return false;
+                nextAdvanceLocked = true;
+                try {
+                    document.querySelectorAll('.btn-nav-next').forEach(btn => { btn.disabled = true; });
+                } catch (e) {}
+                return true;
+            }
+            function unlockNextButtonsAfterAdvance() {
+                nextAdvanceLocked = false;
+                try {
+                    document.querySelectorAll('.btn-nav-next').forEach(btn => { btn.disabled = false; });
+                } catch (e) {}
+            }
+            function waitForAnswerSfx(maxMs) {
+                if (!answerSfxPlaying) return Promise.resolve();
+                return new Promise(resolve => {
+                    let settled = false;
+                    const done = () => {
+                        if (settled) return;
+                        settled = true;
+                        resolve();
+                    };
+                    answerSfxWaiters.push(done);
+                    setTimeout(done, maxMs || 1500);
+                });
+            }
             function playSfx(name) {
                 // 音效恢復原本音檔模式（內嵌 mp3），不使用合成音效
-                try {
-                    const a = getSfxPlayer(name);
-                    if (!a) return;
-                    a._sfxToken = (a._sfxToken || 0) + 1;   // 若正在做「解鎖」，取消它，避免把真正的音效暫停
-                    a.muted = false;
-                    a.volume = SFX_VOLUME;
-                    a.currentTime = 0;
-                    const pr = a.play();
-                    if (pr && typeof pr.catch === 'function') pr.catch(() => {});
-                } catch (e) {}
+                // 錄音進行中不播任何聲音，避免和麥克風搶同一個音訊階段
+                if (micIsCapturing()) return;
+                const settleMs = micSettleDelayMs();
+                if (settleMs > 0) {
+                    const gen = playbackGeneration;
+                    answerSfxPlaying = true;
+                    if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
+                    setTimeout(() => {
+                        if (gen !== playbackGeneration) {
+                            finishAnswerSfx();
+                            return;
+                        }
+                        playSfx(name);
+                    }, settleMs);
+                    return;
+                }
+                const genNow = playbackGeneration;
+                answerSfxPlaying = true;
+                if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
+                const bufferDone = () => {
+                    if (genNow !== playbackGeneration) return;
+                    finishAnswerSfx();
+                };
+                const playHtmlFallback = () => {
+                    try {
+                        const a = getSfxPlayer(name);
+                        if (!a) { finishAnswerSfx(); return; }
+                        a._sfxToken = (a._sfxToken || 0) + 1;   // 若正在做「解鎖」，取消它，避免把真正的音效暫停
+                        a.muted = false;
+                        a.volume = SFX_VOLUME;
+                        a.currentTime = 0;
+                        answerSfxPlaying = true;
+                        if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
+                        const token = a._sfxToken;
+                        const gen = playbackGeneration;
+                        currentSfxPlayer = a;
+                        currentSfxGeneration = gen;
+                        const onDone = () => {
+                            if (a._sfxToken !== token) return;
+                            if (gen !== playbackGeneration) return;
+                            a.onended = null;
+                            if (currentSfxPlayer === a) currentSfxPlayer = null;
+                            finishAnswerSfx();
+                        };
+                        a.onended = onDone;
+                        if (answerSfxTimer) clearTimeout(answerSfxTimer);
+                        answerSfxTimer = setTimeout(onDone, 1500);
+                        const pr = a.play();
+                        if (pr && typeof pr.then === 'function') {
+                            pr.then(() => {
+                                if (gen !== playbackGeneration || a._sfxToken !== token) {
+                                    try { a.pause(); a.currentTime = 0; } catch (e) {}
+                                }
+                            }).catch(() => { onDone(); });
+                        } else if (pr && typeof pr.catch === 'function') {
+                            pr.catch(() => { onDone(); });
+                        }
+                    } catch (e) {
+                        finishAnswerSfx();
+                    }
+                };
+                if ((name === 'correct' || name === 'warning') && sfxAudioContext && sfxBuffers[name]) {
+                    resumeSfxContextReady().then(ok => {
+                        if (genNow !== playbackGeneration) {
+                            finishAnswerSfx();
+                            return;
+                        }
+                        if (ok && playSfxBuffer(name, genNow, bufferDone)) {
+                            if (answerSfxTimer) clearTimeout(answerSfxTimer);
+                            answerSfxTimer = setTimeout(bufferDone, 1500);
+                            return;
+                        }
+                        playHtmlFallback();
+                    });
+                    return;
+                }
+                playHtmlFallback();
             }
 
             // 手機瀏覽器：第一次使用者操作時，先靜音播放一下音效檔來「解鎖」，之後在任何時間點都能播放
@@ -130,17 +402,36 @@
                 }
                 // 注意：若正要開始新的播放，playAudioOrTTS 會立刻再 set true
                 // 僅在外部單純 stop 時解除鎖；新播放會重新上鎖
-                if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(false);
+                releaseAudioPlaybackLock();
             }
 
             /**
              * 關鍵核心音訊播放函式 playAudioOrTTS
              * 優先播放音訊檔案 (音訊 URL)，若網址無效、空值或播放失敗則自動降級為標準 TTS 語音朗讀
              */
+            function queuePlaybackUntilGesture(audioUrl, fallbackText, rate) {
+                pendingPlayback = { audioUrl: audioUrl, fallbackText: fallbackText, rate: rate, gen: playbackGeneration };
+                releaseAudioPlaybackLock();
+                showTapToListenButton();
+                if (typeof showCoinToast === 'function') showCoinToast('請再點一下畫面或播放鍵，才能播放聲音');
+            }
+
             function playAudioOrTTS(audioUrl, fallbackText, rate = 0.85) {
+                if (micIsCapturing()) return;
+                const settleMs = micSettleDelayMs();
+                if (settleMs > 0) {
+                    const gen = playbackGeneration;
+                    setTimeout(() => {
+                        if (gen !== playbackGeneration) return;
+                        playAudioOrTTS(audioUrl, fallbackText, rate);
+                    }, settleMs);
+                    return;
+                }
+                hideTapToListenButton(true);
                 try { stopSpeechRecognition(); } catch (e) {}
                 stopAllAudioPlayback();
                 if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
+                armAudioBusyWatchdog(8000);
 
                 const cleanUrl = (audioUrl || '').trim();
                 const isValidAudioUrl = cleanUrl && (
@@ -159,11 +450,16 @@
                         currentAudioInstance = audio;
 
                         let fallbackTriggered = false;
-                        const triggerFallback = () => {
+                        const triggerFallback = (playErr) => {
                             if (fallbackTriggered) return;
                             fallbackTriggered = true;
                             if (currentAudioInstance === audio) {
                                 currentAudioInstance = null;
+                            }
+                            const blocked = playErr && (playErr.name === 'NotAllowedError' || playErr.name === 'NotSupportedError');
+                            if (blocked && !audioUnlocked) {
+                                queuePlaybackUntilGesture(audioUrl, fallbackText, rate);
+                                return;
                             }
                             speakTTS(fallbackText, rate);
                         };
@@ -172,9 +468,9 @@
                             if (currentAudioInstance === audio) {
                                 currentAudioInstance = null;
                             }
-                            if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(false);
+                            releaseAudioPlaybackLock();
                         };
-                        audio.onerror = triggerFallback;
+                        audio.onerror = () => triggerFallback();
 
                         // 音檔載入卡住（網路慢）4 秒內未開始播放，就改用 TTS 朗讀
                         let audioStarted = false;
@@ -187,13 +483,15 @@
                         audio.addEventListener('playing', () => {
                             audioStarted = true;
                             clearTimeout(stallTimer);
+                            armAudioBusyWatchdog(20000);
+                            hideTapToListenButton(true);
                         }, { once: true });
 
                         const playPromise = audio.play();
                         if (playPromise !== undefined && typeof playPromise.catch === 'function') {
                             playPromise.catch((err) => {
                                 console.warn("音訊檔案播放受阻或載入失敗，自動切換至 TTS 語音朗讀:", err);
-                                triggerFallback();
+                                triggerFallback(err);
                             });
                         }
                     } catch (e) {
@@ -220,11 +518,20 @@
             }
 
         function speakTTS(text, rate = 0.85) {
+            if (micIsCapturing()) return;
             const cleanText = (text || '').trim();
-            if (!cleanText) return;
+            if (!cleanText) {
+                releaseAudioPlaybackLock();
+                return;
+            }
             try { stopSpeechRecognition(); } catch (e) {}
             if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
-            if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') return;
+            armAudioBusyWatchdog(8000);
+            if (!('speechSynthesis' in window) || typeof SpeechSynthesisUtterance === 'undefined') {
+                releaseAudioPlaybackLock();
+                if (typeof showCoinToast === 'function') showCoinToast('此瀏覽器無法播放語音，請改用 Chrome 或 Safari');
+                return;
+            }
 
             if (currentAudioInstance) {
                 try {
@@ -243,7 +550,8 @@
             utterance.volume = 1;
 
             try {
-                const voices = (cachedVoices && cachedVoices.length) ? cachedVoices : (synth.getVoices ? synth.getVoices() : []);
+                if ((!cachedVoices || !cachedVoices.length) && synth.getVoices) cachedVoices = synth.getVoices() || [];
+                const voices = (cachedVoices && cachedVoices.length) ? cachedVoices : [];
                 if (voices && voices.length) {
                     const matchedVoice = voices.find(v => v.lang && v.lang.toLowerCase() === targetLang.toLowerCase()) ||
                                          voices.find(v => v.lang && v.lang.toLowerCase().startsWith(targetLang.slice(0, 2).toLowerCase()));
@@ -254,11 +562,15 @@
             activeSpeechUtterance = utterance;
             utterance.onend = () => {
                 if (activeSpeechUtterance === utterance) activeSpeechUtterance = null;
-                if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(false);
+                releaseAudioPlaybackLock();
             };
             utterance.onerror = (ev) => {
                 const code = ev && ev.error;
                 if (activeSpeechUtterance === utterance) activeSpeechUtterance = null;
+                if (code === 'not-allowed') {
+                    queuePlaybackUntilGesture('', cleanText, rate);
+                    return;
+                }
                 // 指定的語音在此裝置不可用時，改用系統預設語音重試一次
                 if (code === 'voice-unavailable' || code === 'language-unavailable' || code === 'synthesis-failed') {
                     try {
@@ -266,16 +578,32 @@
                         retry.lang = targetLang;
                         retry.rate = rate;
                         activeSpeechUtterance = retry;
-                        retry.onend = retry.onerror = () => {
+                        retry.onstart = () => {
+                            armAudioBusyWatchdog(20000);
+                            hideTapToListenButton(true);
+                        };
+                        retry.onend = () => {
                             if (activeSpeechUtterance === retry) activeSpeechUtterance = null;
+                            releaseAudioPlaybackLock();
+                        };
+                        retry.onerror = () => {
+                            if (activeSpeechUtterance === retry) activeSpeechUtterance = null;
+                            releaseAudioPlaybackLock();
+                            if (typeof showCoinToast === 'function') showCoinToast('語音播放失敗，請再點一次播放鍵');
                         };
                         synth.speak(retry);
+                        return;
                     } catch (e) {}
                 }
+                releaseAudioPlaybackLock();
             };
 
             let ttsStarted = false;
-            utterance.onstart = () => { ttsStarted = true; };
+            utterance.onstart = () => {
+                ttsStarted = true;
+                armAudioBusyWatchdog(20000);
+                hideTapToListenButton(true);
+            };
 
             const doSpeak = (u) => {
                 try {
@@ -311,8 +639,19 @@
                     retry.lang = targetLang;
                     retry.rate = rate;
                     activeSpeechUtterance = retry;
-                    retry.onend = retry.onerror = () => {
+                    retry.onstart = () => {
+                        ttsStarted = true;
+                        armAudioBusyWatchdog(20000);
+                        hideTapToListenButton(true);
+                    };
+                    retry.onend = () => {
                         if (activeSpeechUtterance === retry) activeSpeechUtterance = null;
+                        releaseAudioPlaybackLock();
+                    };
+                    retry.onerror = (ev) => {
+                        if (activeSpeechUtterance === retry) activeSpeechUtterance = null;
+                        if (ev && ev.error === 'not-allowed') queuePlaybackUntilGesture('', cleanText, rate);
+                        else releaseAudioPlaybackLock();
                     };
                     setTimeout(() => {
                         if (activeSpeechUtterance === retry) doSpeak(retry);
@@ -320,9 +659,23 @@
                 }, 1500);
             };
 
-            if (waitMs > 0) {
-                setTimeout(startSpeaking, waitMs);
-            } else {
-                startSpeaking();
-            }
+            const speakWhenVoicesReady = () => {
+                let voicesReady = false;
+                try { voicesReady = !!(synth.getVoices && synth.getVoices().length); } catch (e) {}
+                if (voicesReady || waitMs > 0) {
+                    if (waitMs > 0) setTimeout(startSpeaking, waitMs);
+                    else startSpeaking();
+                    return;
+                }
+                let started = false;
+                const go = () => {
+                    if (started) return;
+                    started = true;
+                    try { cachedVoices = synth.getVoices() || []; } catch (e) {}
+                    startSpeaking();
+                };
+                try { synth.addEventListener('voiceschanged', go, { once: true }); } catch (e) {}
+                setTimeout(go, 250);
+            };
+            speakWhenVoicesReady();
         }

@@ -325,7 +325,7 @@
                     <span class="ld-route-ico" style="background: var(--duo-blue);"><i class="fa-solid fa-route"></i></span>
                     <span>
                         <div class="ld-route-name">標準路線</div>
-                        <div class="ld-route-desc">先看一遍再練習，每題從第 1 階慢慢爬<br>適合新內容｜約 6～7 分鐘</div>
+                        <div class="ld-route-desc">先看一遍再練習，關卡只考第 2 階<br>適合新內容｜約 6～7 分鐘</div>
                     </span>
                 </button>
                 <button class="ld-route-card" id="ld-route-direct" onclick="ladderChooseRoute('direct')">
@@ -820,8 +820,7 @@
 
                     <!-- 按鈕列：[切換圖示][比對答案 / 送出答案]；作答後整排換成「下一題」 -->
                     <div class="act-row">
-                        <!-- 改由全站共用 #btn-global-answer-mode-toggle -->
-                        <span class="act-toggle-spacer" aria-hidden="true"></span>
+                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleAnswerMode()" title="改用打字作答"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
                         <div class="act-main">
                             <button class="btn-confirm" id="btn-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;"><i class="fa-solid fa-check"></i> 比對答案</button>
                             <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>
@@ -909,8 +908,7 @@
 
                     <!-- 按鈕列：[切換圖示][比對答案 / 送出答案]；作答後整排換成「下一題」 -->
                     <div class="act-row">
-                        <!-- 改由全站共用 #btn-global-answer-mode-toggle -->
-                        <span class="act-toggle-spacer" aria-hidden="true"></span>
+                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleAnswerMode()" title="改用打字作答"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
                         <div class="act-main">
                             <button class="btn-confirm" id="btn-chat-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;"><i class="fa-solid fa-check"></i> 比對答案</button>
                             <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>
@@ -1070,8 +1068,7 @@
 
                     <!-- 按鈕列：[切換圖示][比對答案 / 送出答案]；作答後整排換成「下一題」 -->
                     <div class="act-row">
-                        <!-- 改由全站共用 #btn-global-answer-mode-toggle -->
-                        <span class="act-toggle-spacer" aria-hidden="true"></span>
+                        <button type="button" class="btn-answer-mode-toggle act-toggle" onclick="toggleAnswerMode()" title="改用打字作答"><i class="fa-solid fa-keyboard"></i><span class="lbl-answer-mode-toggle">改用打字作答</span></button>
                         <div class="act-main">
                             <button class="btn-confirm" id="btn-word-shadow-submit-speech-eval" onclick="evaluateUserSpeech()" style="display:none; background:var(--duo-blue) !important; border-bottom-color:var(--duo-blue-shadow) !important;"><i class="fa-solid fa-check"></i> 比對答案</button>
                             <button type="button" class="btn-confirm answer-submit-btn" onclick="submitTypedAnswer()"><i class="fa-solid fa-check"></i> 送出答案</button>
