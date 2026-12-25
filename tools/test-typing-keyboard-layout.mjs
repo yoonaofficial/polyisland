@@ -303,6 +303,90 @@ for (const type of types) {
   await page.setViewportSize({ width: 375, height: 812 });
 }
 
+await page.setViewportSize({ width: 375, height: 812 });
+const buttonRows = [];
+for (const keyboard of ['closed', 'open']) {
+  const height = keyboard === 'open' ? 330 : 812;
+  await page.setViewportSize({ width: 375, height });
+  for (const type of types) {
+    await showType(type);
+    const measured = await page.evaluate(({ type, keyboard }) => {
+      document.documentElement.classList.toggle('is-keyboard-open', keyboard === 'open');
+      const vv = window.visualViewport;
+      document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+      document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
+      const submit = document.querySelector(type.submit);
+      submit.style.display = 'flex';
+      const record = document.querySelector('#' + type.page + ' .btn-record');
+      const toggle = document.querySelector('#' + type.page + ' .act-toggle');
+      const box = (el) => el ? Math.round(el.getBoundingClientRect().height) : null;
+      return { submit: box(submit), toggle: box(toggle), record: box(record), submitWidth: submit.getBoundingClientRect().width };
+    }, { type, keyboard });
+    buttonRows.push({ type: type.name, keyboard, ...measured });
+    const submitOk = measured.submit === 44 && measured.submitWidth >= 44;
+    const toggleOk = measured.toggle == null || measured.toggle === 0 || measured.toggle === 44;
+    if (!submitOk || !toggleOk) {
+      failed = true;
+      console.error('[FAIL] button height', type.name, keyboard, JSON.stringify(measured));
+    } else {
+      console.log('[OK] button height', type.name, keyboard, JSON.stringify(measured));
+    }
+    await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+    await page.evaluate((keyboard) => {
+      document.documentElement.classList.toggle('is-keyboard-open', keyboard === 'open');
+      const vv = window.visualViewport;
+      document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+      document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
+    }, keyboard);
+    await page.screenshot({ path: path.join(artifactDir, `buttons-${type.name}-${keyboard}.png`) });
+  }
+}
+await page.evaluate(() => {
+  document.querySelectorAll('.step-page').forEach(el => { el.classList.remove('active'); el.style.display = 'none'; });
+  const list = document.getElementById('step-word-list');
+  if (list) { list.classList.add('active'); list.style.display = 'flex'; }
+});
+const entry = await page.evaluate(() => {
+  const start = document.querySelector('#step-word-list .ld-start-btn');
+  const cards = document.querySelector('#step-word-list .ld-cards-btn');
+  return {
+    start: start ? Math.round(start.getBoundingClientRect().height) : null,
+    cards: cards ? Math.round(cards.getBoundingClientRect().height) : null
+  };
+});
+buttonRows.push({ type: 'level_entry', ...entry });
+if (entry.start !== 44 || entry.cards !== 44) {
+  failed = true;
+  console.error('[FAIL] level entry button height', JSON.stringify(entry));
+} else {
+  console.log('[OK] level entry button height', JSON.stringify(entry));
+}
+await page.screenshot({ path: path.join(artifactDir, 'buttons-level-entry.png') });
+await page.evaluate(() => {
+  document.body.dataset.answerMode = 'voice';
+  document.documentElement.classList.remove('is-keyboard-open');
+  document.querySelectorAll('.step-page').forEach(el => { el.classList.remove('active'); el.style.display = 'none'; });
+  const pageEl = document.getElementById('step-quiz-shadow');
+  pageEl.classList.add('active');
+  pageEl.style.display = 'block';
+  const mic = pageEl.querySelector('.ans-mic');
+  if (mic) mic.style.display = 'flex';
+  const record = pageEl.querySelector('.btn-record');
+  if (record) record.style.display = 'inline-flex';
+});
+const recordH = await page.evaluate(() => {
+  const record = document.querySelector('#step-quiz-shadow .ans-mic .btn-record');
+  return record ? Math.round(record.getBoundingClientRect().height) : null;
+});
+buttonRows.push({ type: 'record', record: recordH });
+if (recordH !== 56) {
+  failed = true;
+  console.error('[FAIL] record button height', recordH);
+} else {
+  console.log('[OK] record button height', recordH);
+}
+results.push({ buttons: buttonRows });
+
 fs.writeFileSync(path.join(artifactDir, 'keyboard-layout-metrics.json'), JSON.stringify(results, null, 2));
 await browser.close();
 server.close();

@@ -471,7 +471,7 @@
                 const kbOffset = (isTyping && rawOffset > 60) ? rawOffset : 0;
                 const page = document.querySelector('.step-page.active');
                 const btn = page && page.querySelector('.answer-submit-btn, #btn-check-block, #btn-submit-word-choice-typed, .btn-nav-next');
-                const btnH = btn && btn.getBoundingClientRect().height ? Math.round(btn.getBoundingClientRect().height) : 48;
+                const btnH = btn && btn.getBoundingClientRect().height ? Math.round(btn.getBoundingClientRect().height) : 44;
                 document.documentElement.style.setProperty('--kb-offset', kbOffset + 'px');
                 document.documentElement.style.setProperty('--vvh', Math.round(viewH) + 'px');
                 document.documentElement.style.setProperty('--vvtop', Math.round(viewTop) + 'px');
