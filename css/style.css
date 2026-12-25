@@ -3039,3 +3039,107 @@ html.is-keyboard-open #btn-global-answer-mode-toggle.global-answer-mode-toggle {
     transform: translate(-50%, calc(-50% + 2px));
     box-shadow: 0 3px 0 #1899d6;
 }
+
+/* 鍵盤開啟：畫面貼齊 visualViewport，題目框與答題框維持未開鍵盤時的尺寸 */
+html.is-keyboard-open .step-page.active {
+    position: fixed !important;
+    top: var(--vvtop, 0px) !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100% !important;
+    height: var(--vvh, 100%) !important;
+    max-height: var(--vvh, 100%) !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    padding: 0 9px 0 9px !important;
+}
+html.is-keyboard-open #app-bottom-bar,
+html.is-keyboard-open #btn-global-answer-mode-toggle,
+html.is-keyboard-open .shadow-layout.active .ans-row .ans-mic,
+html.is-keyboard-open .shadow-layout.active .ans-mic .btn-record,
+html.is-keyboard-open .shadow-layout.active .voice-hint-box,
+html.is-keyboard-open .shadow-layout.active .act-row .act-toggle,
+html.is-keyboard-open .shadow-layout.active .act-row .btn-answer-mode-toggle,
+html.is-keyboard-open #step-quiz-blocks.active .act-row #btn-block-mode-toggle {
+    display: none !important;
+    visibility: hidden !important;
+}
+html.is-keyboard-open .shadow-layout.active .challenge-top-bar {
+    display: flex !important;
+    align-items: center !important;
+    position: absolute !important;
+    top: 0 !important;
+    left: 9px !important;
+    right: 9px !important;
+    height: 28px !important;
+    max-height: 28px !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    z-index: 30 !important;
+}
+html.is-keyboard-open .shadow-layout.active .timer-progress-wrapper {
+    height: 6px !important;
+    margin: 0 !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-card {
+    padding: 42px 14px 8px 14px !important;
+    margin: 0 0 4px 0 !important;
+    min-height: 198px !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target {
+    height: 72px !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target.sl-word {
+    height: 64px !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target .target-text {
+    font-size: 1.55rem !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-target.sl-word .target-text {
+    font-size: 2.7rem !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-slot-trans.sl-word {
+    height: 46px !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+}
+html.is-keyboard-open #step-quiz-sentence-chat.active .sl-card {
+    padding: 34px 10px 8px 10px !important;
+    margin-top: 0 !important;
+    margin-bottom: 0 !important;
+}
+html.is-keyboard-open #step-quiz-sentence-chat.active .ans-row {
+    margin-top: 0 !important;
+}
+html.is-keyboard-open #step-quiz-word-shadow.active .sl-card {
+    min-height: 200px !important;
+    margin-bottom: 2px !important;
+}
+html.is-keyboard-open .shadow-layout.active .ans-row,
+html.is-keyboard-open #step-quiz-blocks.active .blk-stage {
+    height: 76px !important;
+    min-height: 76px !important;
+}
+html.is-keyboard-open .shadow-layout.active .ans-row .answer-typing-input {
+    height: 76px !important;
+    font-size: 1.2rem !important;
+}
+html.is-keyboard-open #input-word-choice-typed {
+    height: 76px !important;
+    font-size: 1.2rem !important;
+}
+html.is-keyboard-open #input-block-typed {
+    height: 76px !important;
+    font-size: 1.2rem !important;
+}
+html.is-keyboard-open .shadow-layout.active .act-row,
+html.is-keyboard-open #step-quiz-blocks.active .block-action-parallel-row,
+html.is-keyboard-open #step-quiz-word-choice.active .wc-act-row {
+    position: relative !important;
+    bottom: auto !important;
+    margin-top: 4px !important;
+}
+html.is-keyboard-open .custom-modal.show .custom-modal-card {
+    max-height: var(--vvh, 90vh) !important;
+    overflow-y: auto !important;
+}

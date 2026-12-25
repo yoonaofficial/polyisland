@@ -1,0 +1,170 @@
+#!/usr/bin/env node
+/*
+ * iPhone X 打字模式鍵盤版面檢查
+ * 用法：node tools/test-typing-keyboard-layout.mjs
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { webkit, devices } from 'playwright';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const artifactDir = '/opt/cursor/artifacts';
+fs.mkdirSync(artifactDir, { recursive: true });
+
+const mime = {
+  '.html': 'text/html',
+  '.js': 'text/javascript',
+  '.css': 'text/css',
+  '.png': 'image/png',
+  '.json': 'application/json'
+};
+
+const server = http.createServer((req, res) => {
+  const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+  const filePath = path.join(root, urlPath === '/' ? 'index.html' : urlPath);
+  if (!filePath.startsWith(root) || !fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+    res.writeHead(404);
+    res.end('missing');
+    return;
+  }
+  res.writeHead(200, { 'content-type': mime[path.extname(filePath)] || 'application/octet-stream' });
+  fs.createReadStream(filePath).pipe(res);
+});
+
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const port = server.address().port;
+
+const types = [
+  { name: 'shadow', page: 'step-quiz-shadow', input: '#input-answer-typed-shadow', question: '#step-quiz-shadow .sl-card', submit: '#step-quiz-shadow .answer-submit-btn' },
+  { name: 'word_shadow', page: 'step-quiz-word-shadow', input: '#input-answer-typed-word-shadow', question: '#step-quiz-word-shadow .sl-card', submit: '#step-quiz-word-shadow .answer-submit-btn' },
+  { name: 'word_choice', page: 'step-quiz-word-choice', input: '#input-word-choice-typed', question: '#step-quiz-word-choice .sl-card', submit: '#btn-submit-word-choice-typed' },
+  { name: 'blocks', page: 'step-quiz-blocks', input: '#input-block-typed', question: '#step-quiz-blocks .sl-card', submit: '#btn-check-block' },
+  { name: 'sentence_chat', page: 'step-quiz-sentence-chat', input: '#input-answer-typed-chat', question: '#step-quiz-sentence-chat .sl-card', submit: '#step-quiz-sentence-chat .answer-submit-btn' }
+];
+
+const browser = await webkit.launch();
+const context = await browser.newContext({
+  ...devices['iPhone X'],
+  viewport: { width: 375, height: 812 }
+});
+const page = await context.newPage();
+await page.goto(`http://127.0.0.1:${port}/index.html`, { waitUntil: 'domcontentloaded' });
+await page.addStyleTag({ content: '.step-page{display:none} .step-page.active{display:block}' });
+
+const results = [];
+let failed = false;
+
+for (const type of types) {
+  const closed = await page.evaluate((type) => {
+    document.querySelectorAll('.step-page').forEach(el => {
+      el.classList.remove('active');
+      el.style.display = 'none';
+    });
+    const pageEl = document.getElementById(type.page);
+    pageEl.classList.add('active');
+    pageEl.style.display = 'block';
+    document.body.dataset.answerMode = 'type';
+    document.documentElement.classList.remove('is-keyboard-open');
+    const input = document.querySelector(type.input);
+    const box = input && input.closest('.answer-typing-box, #area-word-choice-type, #area-block-type-mode');
+    if (box) box.style.display = 'flex';
+    if (input) {
+      input.style.display = 'block';
+      input.disabled = false;
+    }
+    const submit = document.querySelector(type.submit);
+    if (submit) submit.style.display = 'flex';
+    if (type.page === 'step-quiz-word-choice') {
+      pageEl.classList.add('wc-typed');
+      const choices = document.getElementById('container-word-choices');
+      if (choices) choices.style.display = 'none';
+      const area = document.getElementById('area-word-choice-type');
+      if (area) area.style.display = 'block';
+    }
+    if (type.page === 'step-quiz-blocks') {
+      const click = document.getElementById('area-block-click-mode');
+      const typed = document.getElementById('area-block-type-mode');
+      if (click) click.style.display = 'none';
+      if (typed) typed.style.display = 'block';
+    }
+    const q = document.querySelector(type.question);
+    const qr = q.getBoundingClientRect();
+    const ir = input.getBoundingClientRect();
+    const qs = getComputedStyle(q);
+    const is = getComputedStyle(input);
+    return {
+      q: { w: qr.width, h: qr.height, font: getComputedStyle(q.querySelector('.target-text') || q).fontSize },
+      input: { w: ir.width, h: ir.height, font: is.fontSize }
+    };
+  }, type);
+
+  await page.evaluate(() => {
+    document.documentElement.classList.add('is-keyboard-open');
+    document.documentElement.style.setProperty('--vvh', '330px');
+    document.documentElement.style.setProperty('--vvtop', '0px');
+  });
+
+  const open = await page.evaluate((type) => {
+    const input = document.querySelector(type.input);
+    input.focus({ preventScroll: true });
+    const q = document.querySelector(type.question);
+    const submit = document.querySelector(type.submit);
+    const rect = (el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, w: r.width, h: r.height, font: getComputedStyle(el).fontSize };
+    };
+    const fixed = [...document.querySelectorAll('body *')].filter(el => getComputedStyle(el).position === 'fixed' && getComputedStyle(el).display !== 'none').map(el => {
+      const r = el.getBoundingClientRect();
+      return { id: el.id || el.className, top: r.top, bottom: r.bottom };
+    });
+    return {
+      question: { ...rect(q), font: getComputedStyle(q.querySelector('.target-text') || q).fontSize },
+      input: rect(input),
+      submit: rect(submit),
+      active: document.activeElement && document.activeElement.id,
+      fixed
+    };
+  }, type);
+
+  await page.screenshot({ path: path.join(artifactDir, `keyboard-${type.name}.png`) });
+
+  const within = (r) => r.top >= -0.5 && r.bottom <= 330.5;
+  const same = (a, b) => Math.abs(a - b) < 1.5;
+  const row = {
+    type: type.name,
+    question: open.question,
+    input: open.input,
+    submit: open.submit,
+    closedQuestion: closed.q,
+    closedInput: closed.input,
+    active: open.active
+  };
+  results.push(row);
+  const checks = [
+    [within(open.question), `${type.name} question within 0..330`],
+    [within(open.input), `${type.name} input within 0..330`],
+    [within(open.submit), `${type.name} submit within 0..330`],
+    [same(open.question.w, closed.q.w) && same(open.question.h, closed.q.h) && open.question.font === closed.q.font, `${type.name} question size unchanged`],
+    [same(open.input.w, closed.input.w) && same(open.input.h, closed.input.h) && open.input.font === closed.input.font, `${type.name} input size unchanged`],
+    [open.fixed.every(f => f.top >= -1 && f.bottom <= 813), `${type.name} fixed elements within 0..812`],
+    [open.active === type.input.slice(1), `${type.name} input focused`]
+  ];
+  for (const [ok, msg] of checks) {
+    if (!ok) {
+      failed = true;
+      console.error('[FAIL]', msg, JSON.stringify(row));
+    } else {
+      console.log('[OK]', msg);
+    }
+  }
+
+  await page.evaluate(() => document.documentElement.classList.remove('is-keyboard-open'));
+}
+
+fs.writeFileSync(path.join(artifactDir, 'keyboard-layout-metrics.json'), JSON.stringify(results, null, 2));
+await browser.close();
+server.close();
+if (failed) process.exit(1);
+console.log('PASSED typing keyboard layout');

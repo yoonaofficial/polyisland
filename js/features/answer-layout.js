@@ -469,6 +469,8 @@
                 const rawOffset = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
                 const kbOffset = (isTyping && rawOffset > 60) ? rawOffset : 0;
                 document.documentElement.style.setProperty('--kb-offset', kbOffset + 'px');
+                document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+                document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
                 document.documentElement.classList.toggle('is-keyboard-open', kbOffset > 0);
             };
             const scheduleUpdate = () => {
@@ -477,7 +479,10 @@
             };
             vv.addEventListener('resize', scheduleUpdate, { passive: true });
             vv.addEventListener('scroll', scheduleUpdate, { passive: true });
-            document.addEventListener('focusin', scheduleUpdate, { passive: true });
+            document.addEventListener('focusin', () => {
+                scheduleUpdate();
+                try { window.scrollTo(0, 0); } catch (e) {}
+            }, { passive: true });
             document.addEventListener('focusout', () => setTimeout(scheduleUpdate, 120), { passive: true });
         })();
 
