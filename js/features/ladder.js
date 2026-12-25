@@ -12,13 +12,21 @@ var LADDER_ENABLED = !/[?&]ladder=0(&|$)/.test(location.search);
 var LADDER_MODES = ['shadow', 'word_shadow', 'word_choice', 'blocks'];
 const LADDER_HINT_POINTS = 3;          // 每次挑戰的提示點
 const LADDER_ADVANCE_GAP = 3;          // 答對升階／排入後續佇列間隔
-const LADDER_RETRY_GAP = 3;            // 答錯或提示後最短冷卻間隔
-const LADDER_RETRY_GAP_MAX = 6;        // 標準路線錯題重出冷卻上限
+const LADDER_RETRY_GAP = 2;            // 答錯或提示後最短冷卻間隔
+const LADDER_RETRY_GAP_MAX = 4;        // 標準路線錯題重出冷卻上限
 const LADDER_MAX_RETRY = 2;
 const LADDER_SCORED_TIERS = 1;         // 標準路線只考第 2 階
 const LADDER_DIRECT_SCORED_TIERS = 1;  // 直接挑戰只考第 3 階
 const LADDER_RETRY_ROOM_PER_CORE = 1;  // 標準路線每題最多再重出 1 次（共 2 次作答）
-const LADDER_STANDARD_QUESTION_CAP = 15; // 標準路線單場最多 15 題
+const LADDER_STANDARD_QUESTION_CAP = 15; // 舊的標準路線單場上限；現改依題型上限，此常數保留不刪
+const LADDER_STANDARD_QUESTION_CAP_BY_MODE = {
+    word_shadow: 12,   // 單字跟讀
+    word_choice: 14,   // 單字選擇
+    shadow: 12,        // 句子跟讀
+    blocks: 14,        // 字塊重組
+    sentence_chat: 10  // 對話挑戰
+};
+const LADDER_STANDARD_QUESTION_CAP_FALLBACK = 12; // 未知題型
 const LADDER_MAX_PRESENT_FACTOR = 4;   // 呈現次數上限安全閥 = 題數 × 4
 const LADDER_PASS_RATIO = 0.6;
 const LADDER_STAR3_MAX_HINTS = 0;
@@ -85,12 +93,17 @@ function ladderRawRows(mode, lesson, unitId) {
 }
 function ladderCoreItems() { return (ladderSession.items || []).filter(i => !i.isReview); }
 function ladderReviewItems() { return (ladderSession.items || []).filter(i => i.isReview); }
-function ladderCoreGradedCap(coreCount, route) {
+function ladderStandardQuestionCap(mode) {
+    const key = mode || (typeof ladderSession !== 'undefined' && ladderSession.mode) || '';
+    const cap = LADDER_STANDARD_QUESTION_CAP_BY_MODE[key];
+    return (typeof cap === 'number') ? cap : LADDER_STANDARD_QUESTION_CAP_FALLBACK;
+}
+function ladderCoreGradedCap(coreCount, route, mode) {
     const n = Math.max(0, Number(coreCount) || 0);
     const activeRoute = route || (typeof ladderSession !== 'undefined' && ladderSession.route) || 'standard';
     if (activeRoute === 'direct') return n * LADDER_DIRECT_SCORED_TIERS;
     const room = n * LADDER_SCORED_TIERS + n * LADDER_RETRY_ROOM_PER_CORE;
-    return Math.min(LADDER_STANDARD_QUESTION_CAP, room);
+    return Math.min(ladderStandardQuestionCap(mode), room);
 }
 function ladderRetryCooldown() {
     return LADDER_RETRY_GAP + Math.floor(Math.random() * (LADDER_RETRY_GAP_MAX - LADDER_RETRY_GAP + 1));

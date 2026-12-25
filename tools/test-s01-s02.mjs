@@ -335,14 +335,16 @@ async function runLadderTests() {
       const result = await playAllCorrect(ctx, { n, route });
       const label = `${n} 題／${route === 'direct' ? '直接挑戰' : '標準路線'}／全對`;
       assert(result.finished, `${label}：應完成結算`);
-      assert(result.stars === 3, `${label}：應得 3 星，實際 ${result.stars}（mid=${result.firstPassMid}, high=${result.firstPassHigh}, mastered=${result.mastered}, graded=${result.coreGraded}）`);
       if (route === 'standard') {
-        const expectMastered = Math.min(n, 15);
+        const expectMastered = Math.min(n, 12);
+        const expectStars = (expectMastered / n) >= 0.9 ? 3 : ((expectMastered / n) >= 0.8 ? 2 : ((expectMastered / n) >= 0.6 ? 1 : 0));
+        assert(result.stars === expectStars, `${label}：應得 ${expectStars} 星，實際 ${result.stars}（mid=${result.firstPassMid}, high=${result.firstPassHigh}, mastered=${result.mastered}, graded=${result.coreGraded}）`);
         assert(result.mastered === expectMastered, `${label}：核心題熟練數應為 ${expectMastered}，實際 ${result.mastered}`);
         assert(result.stages.every(stage => stage === 2), `${label}：標準路線關卡只能出第 2 階，實際 ${result.stages.join(',')}`);
         assert(result.firstPassHigh === 0, `${label}：標準路線不應再出第 3 階`);
         assert(result.coreGraded === expectMastered, `${label}：標準路線全對時每題只應考一次，實際 ${result.coreGraded}`);
       } else {
+        assert(result.stars === 3, `${label}：應得 3 星，實際 ${result.stars}（mid=${result.firstPassMid}, high=${result.firstPassHigh}, mastered=${result.mastered}, graded=${result.coreGraded}）`);
         assert(result.mastered === n, `${label}：核心題應全部熟練，實際 ${result.mastered}`);
       }
       if (route === 'direct') {
@@ -404,8 +406,13 @@ async function runLadderTests() {
   {
     const ctx = loadGameContext();
     assert(ctx.ladderCoreGradedCap(1, 'standard') === 2, '標準路線 1 題上限應為 1＋1 次重出＝2');
-    assert(ctx.ladderCoreGradedCap(8, 'standard') === 15, '標準路線 8 題上限應受 15 題封頂');
-    assert(ctx.ladderCoreGradedCap(16, 'standard') === 15, '標準路線 16 題上限應為 15');
+    assert(ctx.ladderCoreGradedCap(8, 'standard', 'shadow') === 12, '句子跟讀標準路線 8 題上限應受 12 題封頂');
+    assert(ctx.ladderCoreGradedCap(16, 'standard', 'shadow') === 12, '句子跟讀標準路線 16 題上限應為 12');
+    assert(ctx.ladderCoreGradedCap(16, 'standard', 'word_choice') === 14, '單字選擇標準路線上限應為 14');
+    assert(ctx.ladderCoreGradedCap(16, 'standard', 'blocks') === 14, '字塊重組標準路線上限應為 14');
+    assert(ctx.ladderCoreGradedCap(16, 'standard', 'word_shadow') === 12, '單字跟讀標準路線上限應為 12');
+    assert(ctx.ladderCoreGradedCap(16, 'standard', 'sentence_chat') === 10, '對話挑戰標準路線上限應為 10');
+    assert(ctx.ladderCoreGradedCap(16, 'standard', 'unknown_mode') === 12, '未知題型標準路線上限應回退為 12');
     assert(ctx.ladderCoreGradedCap(1, 'direct') === 1, '直接挑戰 1 題上限應為 1');
     assert(ctx.ladderCoreGradedCap(16, 'direct') === 16, '直接挑戰 16 題上限應為 16');
     assert(ctx.ladderStartingLevel({ lv: 1, ok: 0 }, 'direct', 'shadow') === 3, '直接挑戰起始階應固定為 3');

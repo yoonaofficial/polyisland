@@ -258,6 +258,62 @@ async function testStandardRoute() {
   assert(perfect.raw === 90, `標準路線 10 題全對 XP 應為 90，實際 ${perfect.raw}`);
   const partial = xpCtx.calcUnifiedPracticeXp(10, 7, 0, 2, 0);
   assert(partial.raw === 65, `標準路線不可把第 2 階重複加到第 3 階，實際 ${partial.raw}`);
+
+  const capCtx = loadLadderContext();
+  const ladderSrc = read('js/features/ladder.js');
+  assert(/const LADDER_RETRY_GAP = 2;/.test(ladderSrc) && /const LADDER_RETRY_GAP_MAX = 4;/.test(ladderSrc), '標準路線冷卻應為 2～4 題');
+  const seenCooldown = new Set();
+  for (let i = 0; i < 40; i++) seenCooldown.add(capCtx.ladderRetryCooldown());
+  assert([...seenCooldown].every(v => v >= 2 && v <= 4), `冷卻值應落在 2～4，實際 ${[...seenCooldown].join(',')}`);
+  assert(capCtx.ladderCoreGradedCap(8, 'standard', 'shadow') === 12, '句子跟讀少於上限時仍受重出額度與 12 題上限約束');
+  assert(capCtx.ladderCoreGradedCap(4, 'standard', 'shadow') === 8, '句子跟讀 4 題上限應為 4＋4 次重出＝8');
+  assert(capCtx.ladderCoreGradedCap(20, 'standard', 'word_shadow') === 12, '單字跟讀上限應為 12');
+  assert(capCtx.ladderCoreGradedCap(20, 'standard', 'word_choice') === 14, '單字選擇上限應為 14');
+  assert(capCtx.ladderCoreGradedCap(20, 'standard', 'blocks') === 14, '字塊重組上限應為 14');
+  assert(capCtx.ladderCoreGradedCap(20, 'standard', 'sentence_chat') === 10, '對話挑戰上限應為 10');
+  assert(capCtx.ladderCoreGradedCap(20, 'standard', 'mystery') === 12, '未知題型上限應回退為 12');
+  assert(capCtx.ladderCoreGradedCap(16, 'direct', 'shadow') === 16, '直接挑戰上限不可被標準路線題型上限改動');
+
+  const under = await beginStandard(4, 'standard');
+  let underCount = 0;
+  let guardUnder = 0;
+  while (under.ladderSession.active && under.ladderSession.phase === 'ladder' && under.ladderSession.current && guardUnder++ < 20) {
+    underCount++;
+    under.ladderSession.current.passed = true;
+    under.ladderSession.current.hintUsed = false;
+    under.ladderAdvance();
+  }
+  assert(underCount === 4, `題數少於上限時應在全部做完後提早結算，實際出題 ${underCount}`);
+
+  const over = await beginStandard(16, 'standard');
+  let overCount = 0;
+  let guardOver = 0;
+  while (over.ladderSession.active && over.ladderSession.phase === 'ladder' && over.ladderSession.current && guardOver++ < 40) {
+    overCount++;
+    over.ladderSession.current.passed = true;
+    over.ladderSession.current.hintUsed = false;
+    over.ladderAdvance();
+  }
+  assert(overCount === 12, `句子跟讀題數多於上限時單場最多 12 題，實際 ${overCount}`);
+  assert(over.ladderSession.practiceFirstMid === 12, `超過上限時只應累計實際考過的首次答對，實際 ${over.ladderSession.practiceFirstMid}`);
+
+  const nearCap = await beginStandard(12, 'standard');
+  const missKey = nearCap.ladderSession.current.item.key;
+  nearCap.ladderSession.current.passed = false;
+  nearCap.ladderSession.current.hintUsed = false;
+  nearCap.ladderAdvance();
+  let presented = 1;
+  let reasked = false;
+  let guardNear = 0;
+  while (nearCap.ladderSession.active && nearCap.ladderSession.phase === 'ladder' && nearCap.ladderSession.current && guardNear++ < 30) {
+    presented++;
+    if (nearCap.ladderSession.current.item.key === missKey) reasked = true;
+    nearCap.ladderSession.current.passed = true;
+    nearCap.ladderSession.current.hintUsed = false;
+    nearCap.ladderAdvance();
+  }
+  assert(presented <= 12, `接近上限時單場不可超過 12 題，實際 ${presented}`);
+  assert(reasked || presented === 12, '接近上限時錯題應在上限內重出，或因上限用盡而停止');
 }
 
 async function main() {
