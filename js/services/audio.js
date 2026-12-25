@@ -180,9 +180,22 @@
             const sfxBuffers = {};
             let currentSfxSource = null;
             function resumeSfxContext() {
-                if (sfxAudioContext && sfxAudioContext.state === 'suspended') {
-                    try { sfxAudioContext.resume(); } catch (e) {}
+                if (sfxAudioContext && sfxAudioContext.state !== 'running') {
+                    try {
+                        const resumed = sfxAudioContext.resume();
+                        if (resumed && typeof resumed.catch === 'function') resumed.catch(() => {});
+                    } catch (e) {}
                 }
+            }
+            function resumeSfxContextReady() {
+                if (!sfxAudioContext) return Promise.resolve(false);
+                if (sfxAudioContext.state === 'running') return Promise.resolve(true);
+                let resumeResult = null;
+                try { resumeResult = sfxAudioContext.resume(); } catch (e) { return Promise.resolve(false); }
+                return Promise.race([
+                    Promise.resolve(resumeResult).then(() => sfxAudioContext.state === 'running').catch(() => false),
+                    new Promise(resolve => setTimeout(() => resolve(!!sfxAudioContext && sfxAudioContext.state === 'running'), 300))
+                ]);
             }
             function unlockSfxContext() {
                 try {
@@ -290,47 +303,60 @@
                     if (genNow !== playbackGeneration) return;
                     finishAnswerSfx();
                 };
-                if ((name === 'correct' || name === 'warning') && playSfxBuffer(name, genNow, bufferDone)) {
-                    if (answerSfxTimer) clearTimeout(answerSfxTimer);
-                    answerSfxTimer = setTimeout(bufferDone, 1500);
+                const playHtmlFallback = () => {
+                    try {
+                        const a = getSfxPlayer(name);
+                        if (!a) { finishAnswerSfx(); return; }
+                        a._sfxToken = (a._sfxToken || 0) + 1;   // 若正在做「解鎖」，取消它，避免把真正的音效暫停
+                        a.muted = false;
+                        a.volume = SFX_VOLUME;
+                        a.currentTime = 0;
+                        answerSfxPlaying = true;
+                        if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
+                        const token = a._sfxToken;
+                        const gen = playbackGeneration;
+                        currentSfxPlayer = a;
+                        currentSfxGeneration = gen;
+                        const onDone = () => {
+                            if (a._sfxToken !== token) return;
+                            if (gen !== playbackGeneration) return;
+                            a.onended = null;
+                            if (currentSfxPlayer === a) currentSfxPlayer = null;
+                            finishAnswerSfx();
+                        };
+                        a.onended = onDone;
+                        if (answerSfxTimer) clearTimeout(answerSfxTimer);
+                        answerSfxTimer = setTimeout(onDone, 1500);
+                        const pr = a.play();
+                        if (pr && typeof pr.then === 'function') {
+                            pr.then(() => {
+                                if (gen !== playbackGeneration || a._sfxToken !== token) {
+                                    try { a.pause(); a.currentTime = 0; } catch (e) {}
+                                }
+                            }).catch(() => { onDone(); });
+                        } else if (pr && typeof pr.catch === 'function') {
+                            pr.catch(() => { onDone(); });
+                        }
+                    } catch (e) {
+                        finishAnswerSfx();
+                    }
+                };
+                if ((name === 'correct' || name === 'warning') && sfxAudioContext && sfxBuffers[name]) {
+                    resumeSfxContextReady().then(ok => {
+                        if (genNow !== playbackGeneration) {
+                            finishAnswerSfx();
+                            return;
+                        }
+                        if (ok && playSfxBuffer(name, genNow, bufferDone)) {
+                            if (answerSfxTimer) clearTimeout(answerSfxTimer);
+                            answerSfxTimer = setTimeout(bufferDone, 1500);
+                            return;
+                        }
+                        playHtmlFallback();
+                    });
                     return;
                 }
-                try {
-                    const a = getSfxPlayer(name);
-                    if (!a) { finishAnswerSfx(); return; }
-                    a._sfxToken = (a._sfxToken || 0) + 1;   // 若正在做「解鎖」，取消它，避免把真正的音效暫停
-                    a.muted = false;
-                    a.volume = SFX_VOLUME;
-                    a.currentTime = 0;
-                    answerSfxPlaying = true;
-                    if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
-                    const token = a._sfxToken;
-                    const gen = playbackGeneration;
-                    currentSfxPlayer = a;
-                    currentSfxGeneration = gen;
-                    const onDone = () => {
-                        if (a._sfxToken !== token) return;
-                        if (gen !== playbackGeneration) return;
-                        a.onended = null;
-                        if (currentSfxPlayer === a) currentSfxPlayer = null;
-                        finishAnswerSfx();
-                    };
-                    a.onended = onDone;
-                    if (answerSfxTimer) clearTimeout(answerSfxTimer);
-                    answerSfxTimer = setTimeout(onDone, 1500);
-                    const pr = a.play();
-                    if (pr && typeof pr.then === 'function') {
-                        pr.then(() => {
-                            if (gen !== playbackGeneration || a._sfxToken !== token) {
-                                try { a.pause(); a.currentTime = 0; } catch (e) {}
-                            }
-                        }).catch(() => { onDone(); });
-                    } else if (pr && typeof pr.catch === 'function') {
-                        pr.catch(() => { onDone(); });
-                    }
-                } catch (e) {
-                    finishAnswerSfx();
-                }
+                playHtmlFallback();
             }
 
             // 手機瀏覽器：第一次使用者操作時，先靜音播放一下音效檔來「解鎖」，之後在任何時間點都能播放

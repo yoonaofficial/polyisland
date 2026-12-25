@@ -170,6 +170,7 @@ async function testWebAudioSfxFallback() {
   await new Promise(r => setTimeout(r, 80));
   const playsAfterUnlock = FakeAudio.playCount;
   ctx.playSfx('correct');
+  await new Promise(r => setTimeout(r, 20));
   assert(started === 1, '解鎖後答對音應優先用 Web Audio buffer 播放');
   assert(FakeAudio.playCount === playsAfterUnlock, 'Web Audio 可用時不應先走原本的 audio 播放');
 
@@ -179,6 +180,33 @@ async function testWebAudioSfxFallback() {
   fallback.activeSpeechUtterance = null;
   fallback.playSfx('warning');
   assert(FakeAudio.playCount === 1, 'Web Audio 尚未就緒時應保留原本 audio 播放作為後備');
+
+  FakeAudio.playCount = 0;
+  const interrupted = loadAudioContext();
+  let interruptedStarts = 0;
+  interrupted.currentAudioInstance = null;
+  interrupted.activeSpeechUtterance = null;
+  interrupted.AudioContext = function () {
+    this.state = 'interrupted';
+    this.destination = {};
+    this.resume = () => Promise.reject(new Error('resume failed'));
+    this.decodeAudioData = async () => ({ duration: 0.2 });
+    this.createGain = () => ({ gain: { value: 1 }, connect() {} });
+    this.createBufferSource = () => ({
+      connect() {},
+      start() { interruptedStarts++; },
+      stop() {},
+      onended: null
+    });
+  };
+  interrupted.fetch = async () => ({ arrayBuffer: async () => new ArrayBuffer(8) });
+  interrupted.unlockAudioOnce();
+  await new Promise(r => setTimeout(r, 80));
+  const playsBeforeInterrupted = FakeAudio.playCount;
+  interrupted.playSfx('correct');
+  await new Promise(r => setTimeout(r, 350));
+  assert(interruptedStarts === 0, 'AudioContext 無法恢復時不應繼續用無聲的 buffer 播放');
+  assert(FakeAudio.playCount === playsBeforeInterrupted + 1, 'resume 失敗或逾時後應改用原本的 audio 後備播放');
 }
 
 async function testMicReleaseDelay() {
