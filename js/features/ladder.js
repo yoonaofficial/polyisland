@@ -621,7 +621,7 @@ async function ladderBegin() {
     S.phase = 'ladder';
 
     const warm = (S.route === 'standard' && LADDER_WARMUP_ENABLED)
-        ? warmupCore
+        ? orderedCore
         : [];
     if (warm.length) ladderShowCardPage(warm, { mode: 'warmup', onDone: () => ladderPresentNext() });
     else ladderPresentNext();

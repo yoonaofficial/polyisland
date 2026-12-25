@@ -50,6 +50,7 @@ function dummyEl(id) {
     value: '',
     isConnected: true,
     appendChild() {},
+    replaceChildren() {},
     querySelector() { return dummyEl('child'); },
     querySelectorAll() { return []; },
     addEventListener() {},
@@ -151,7 +152,8 @@ function loadLadderContext(storedItems = null, storage = null) {
     context.__warmups.push({
       mode: opts && opts.mode,
       count: (list || []).length,
-      skippable: !!(opts && opts.mode === 'warmup')
+      skippable: !!(opts && opts.mode === 'warmup'),
+      texts: (list || []).map(it => (it && it.ref && (it.ref.text || it.ref.fullText)) || '')
     });
     if (opts && typeof opts.onDone === 'function') opts.onDone();
   };
@@ -493,9 +495,136 @@ async function testStandardRoute() {
   assert(directRepeats === 0, '直接挑戰答錯後仍不可重出');
 }
 
+function loadWordChoiceContext(store) {
+  const ctx = loadLadderContext(null, store.local);
+  ctx.currentConfig.mode = 'word_choice';
+  ctx.currentConfig.level = '1A';
+  ctx.currentConfig.unit_id = '1';
+  ctx.currentConfig.lesson = '1';
+  ctx.currentConfig.lang = 'zh';
+  ctx.stopSpeechRecognition = () => {};
+  ctx.stopChallengeTimer = () => {};
+  ctx.resetSpeechEvalButtons = () => {};
+  ctx.restoreRecordingControls = () => {};
+  ctx.onActiveQuestionChanged = () => {};
+  ctx.refreshPeekCards = () => {};
+  ctx.closeGearDropdowns = () => {};
+  ctx.startChallengeTimer = () => {};
+  ctx.getModeTagText = () => '';
+  ctx.PRAISE_PASS_MESSAGES = ['ok'];
+  ctx.RETRY_FAIL_MESSAGES = ['no'];
+  ctx.playSfx = () => {};
+  ctx.getWordTranslation = (item) => (item && item.zh_tw) || '';
+  ctx.cleanStringForCompare = (s) => String(s || '').replace(/\s+/g, '').trim();
+  ctx.sampleUnique = (arr, n, exclude) => (arr || []).filter(x => x && x !== exclude).slice(0, n);
+  ctx.ensureDataIndexes = () => ({ wordChoiceValues: { zh: [], en: [], ja: [], pron: [] } });
+  ctx.getIndexedItems = () => store.words.slice();
+  ctx.markQuestionAnswered = () => {
+    if (ctx.ladderSession.active) ctx.ladderMarkPassed();
+    ctx.isCurrentQuestionAnswered = true;
+  };
+  ctx.document.createDocumentFragment = () => ({ appendChild() {} });
+  ctx.document.querySelectorAll = () => [];
+  ctx.db = {
+    collection() {
+      return {
+        doc() {
+          return {
+            collection() {
+              return {
+                doc(id) {
+                  return {
+                    async get() {
+                      const data = store.docs.get(id);
+                      if (!data) return { exists: false, data: () => ({}) };
+                      return { exists: true, data: () => JSON.parse(JSON.stringify(data)) };
+                    },
+                    async set(payload) {
+                      const prev = store.docs.get(id) || { items: {} };
+                      store.docs.set(id, {
+                        items: Object.assign({}, prev.items || {}, JSON.parse(JSON.stringify(payload.items || {}))),
+                        updatedAt: payload.updatedAt
+                      });
+                      store.writes.push(JSON.parse(JSON.stringify(payload)));
+                    }
+                  };
+                }
+              };
+            },
+            async set() { return; }
+          };
+        }
+      };
+    }
+  };
+  vm.runInContext(read('js/features/word.js'), ctx);
+  return ctx;
+}
+
+async function startWordChoiceRun(ctx) {
+  ctx.__finished = false;
+  ctx.ladderResetSession();
+  ctx.ladderSession.active = true;
+  ctx.ladderSession.route = 'standard';
+  ctx.ladderSession.mode = 'word_choice';
+  ctx.ladderSession.lesson = '1';
+  ctx.ladderSession.lessonKey = ctx.ladderLessonKey('1', 'word_choice', '1');
+  ctx.ladderSession.kind = 'W';
+  ctx.startWordChallenge('word_choice');
+  for (let i = 0; i < 40 && !ctx.ladderSession.current; i++) await new Promise(r => setTimeout(r, 10));
+}
+
+async function testWordChoiceReplaySaveLoad() {
+  const words = [
+    { level: '1A', unit_id: '01', lesson: '01', text: '시간', zh_tw: '時間' },
+    { level: '1A', unit_id: '01', lesson: '01', text: '핸드폰', zh_tw: '手機' },
+    { level: '1A', unit_id: '01', lesson: '01', text: '담요', zh_tw: '毛毯' },
+    { level: '1A', unit_id: '01', lesson: '01', text: '지금', zh_tw: '現在' },
+    { level: '1A', unit_id: '01', lesson: '01', text: '지우개', zh_tw: '橡皮擦' },
+    { level: '1A', unit_id: '01', lesson: '01', text: '약국', zh_tw: '藥局' },
+    { level: '1A', unit_id: '01', lesson: '01', text: '자리', zh_tw: '位置' },
+    { level: '1A', unit_id: '01', lesson: '01', text: '와인', zh_tw: '紅酒' }
+  ];
+  const store = { words, docs: new Map(), writes: [], local: makeTestStorage() };
+  const first = loadWordChoiceContext(store);
+  await startWordChoiceRun(first);
+  let wineMisses = 0;
+  let guard = 0;
+  while (first.ladderSession.active && first.ladderSession.phase === 'ladder' && first.ladderSession.current && guard++ < 30) {
+    const item = first.ladderSession.current.item.ref;
+    const miss = item.text === '와인';
+    first.checkWordChoiceAnswer(miss ? '位置' : item.zh_tw);
+    if (miss) {
+      wineMisses++;
+      assert(first.ladderSession.current.passed === false, '單字選擇答錯時不應記成通過');
+    }
+    first.nextWordQuestion();
+    if (miss && wineMisses === 1) {
+      const wineItem = (first.ladderSession.coreBank || []).find(it => it.ref && it.ref.text === '와인');
+      assert(wineItem && wineItem.lastWrong === 1, '單字選擇第一次答錯並按下一題後，應寫入 lastWrong 1');
+    }
+    await new Promise(r => setTimeout(r, 0));
+    if (first.__finished) break;
+  }
+  assert(wineMisses === 2, `同一題單字選擇應能連續錯兩次，實際 ${wineMisses}`);
+  for (let i = 0; i < 40 && !store.docs.size; i++) await new Promise(r => setTimeout(r, 10));
+  const saved = [...store.docs.values()][0];
+  const wineState = saved && Object.keys(saved.items || {}).map(k => saved.items[k]).find(st => st && st.w === 2);
+  assert(wineState && wineState.lastWrong === 1, '結算存檔應把連續答錯的單字寫成 lastWrong 1');
+
+  const replay = loadWordChoiceContext(store);
+  await startWordChoiceRun(replay);
+  const warm = (replay.__warmups || []).find(w => w.mode === 'warmup');
+  assert(warm && warm.texts[0] === '와인', `重進關卡時熱身第一張應是上次錯題，實際 ${warm && warm.texts.join(',')}`);
+  assert(replay.ladderSession.current && replay.ladderSession.current.item.ref.text === '와인', '重進關卡後第一題應是上次連續答錯的單字');
+  const loaded = replay.ladderSession.current.item.prev;
+  assert(loaded && loaded.lastWrong === 1, '重新載入後 prev.lastWrong 應為 1');
+}
+
 async function main() {
   testMarkup();
   await testStandardRoute();
+  await testWordChoiceReplaySaveLoad();
   if (failures.length) {
     console.error(`\nFAILED: ${failures.length} 項失敗，${passed} 項通過`);
     process.exit(1);
