@@ -102,10 +102,19 @@ function ladderRawRows(mode, lesson, unitId) {
 function ladderCoreItems() { return (ladderSession.items || []).filter(i => !i.isReview); }
 function ladderReviewItems() { return (ladderSession.items || []).filter(i => i.isReview); }
 function ladderWasWrongBefore(st) {
-    return !!(st && ((Number(st.w) || 0) > 0 || (Number(st.h) || 0) > 0));
+    return ladderLastPlayWrong(st, false);
 }
 function ladderWasFailedBefore(st) {
-    return !!(st && (Number(st.w) || 0) > 0);
+    return ladderLastPlayWrong(st, true);
+}
+function ladderLastPlayWrong(st, failedOnly) {
+    if (!st) return false;
+    if (st.lastWrong === 1 || st.lastWrong === true) return true;
+    if (st.lastWrong === 0 || st.lastWrong === false) return false;
+    // 舊存檔沒有 lastWrong：已熟練的題不再當錯題；未熟練且累計答錯／提示過的題先視為上次未過。
+    if (st.ok) return false;
+    if (failedOnly) return (Number(st.w) || 0) > 0;
+    return (Number(st.w) || 0) > 0 || (Number(st.h) || 0) > 0;
 }
 function ladderOrderWrongFirst(items) {
     const wrong = [];
@@ -285,7 +294,8 @@ function ladderBuildStateMap(items, total) {
         if (it.touched) {
             st = {
                 lv: Math.max(1, Math.min(3, it.lv)), ok: it.mastered ? 1 : 0,
-                w: ((it.prev && it.prev.w) || 0) + it.wrong, h: ((it.prev && it.prev.h) || 0) + it.hints, xp: (it.xpAwarded || (it.prev && it.prev.xp)) ? 1 : 0, t: Date.now()
+                w: ((it.prev && it.prev.w) || 0) + it.wrong, h: ((it.prev && it.prev.h) || 0) + it.hints, xp: (it.xpAwarded || (it.prev && it.prev.xp)) ? 1 : 0, t: Date.now(),
+                lastWrong: (it.lastWrong === 0 || it.lastWrong === 1) ? it.lastWrong : ((it.prev && (it.prev.lastWrong === 0 || it.prev.lastWrong === 1)) ? it.prev.lastWrong : 0)
             };
             write[it.stateKey || it.key] = st;
         } else if (it.prev) { st = it.prev; }
@@ -755,6 +765,9 @@ function ladderResolveLadderAnswer(c) {
         if (!clean) {
             it.wrong++;
             S.totalWrongCount++;
+            it.lastWrong = 1;
+        } else {
+            it.lastWrong = 0;
         }
         if (clean) it.mastered = true;
         else it.review = true;
@@ -763,6 +776,7 @@ function ladderResolveLadderAnswer(c) {
     }
 
     if (clean) {
+        it.lastWrong = 0;
         S.combo++;
         S.bestCombo = Math.max(S.bestCombo, S.combo);
 
@@ -798,6 +812,7 @@ function ladderResolveLadderAnswer(c) {
         }
     } else if (c.passed) {
         // 練習模式使用提示答對：不影響首次答對，記為重出/提示次數，間隔 3 題重出
+        it.lastWrong = 1;
         S.combo = 0;
         if (!it.isReview && stage >= 2) {
             if (stage === 2 && !it.midAttempted) it.midAttempted = true;
@@ -815,6 +830,7 @@ function ladderResolveLadderAnswer(c) {
         // 答錯
         S.combo = 0;
         it.wrong++;
+        it.lastWrong = 1;
         S.totalWrongCount++;
         if (!it.isReview && stage >= 2) {
             if (stage === 2 && !it.midAttempted) it.midAttempted = true;

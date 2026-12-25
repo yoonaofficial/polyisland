@@ -345,8 +345,8 @@ async function testStandardRoute() {
   assert(firstOrder.join(',') === 'S:Q1,S:Q2,S:Q3,S:Q4,S:Q5', `第一次遊玩應維持原順序，實際 ${firstOrder.join(',')}`);
 
   const replay = await beginStandard(5, 'standard', {
-    'S:Q2': { lv: 2, ok: 0, w: 1, h: 0, t: Date.now() },
-    'S:Q4': { lv: 2, ok: 1, w: 0, h: 2, t: Date.now() },
+    'S:Q2': { lv: 2, ok: 0, w: 1, h: 0, lastWrong: 1, t: Date.now() },
+    'S:Q4': { lv: 2, ok: 1, w: 0, h: 2, lastWrong: 1, t: Date.now() },
     'S:Q9': { lv: 2, ok: 0, w: 3, h: 0, t: Date.now() }
   });
   const replayOrder = [];
@@ -366,8 +366,14 @@ async function testStandardRoute() {
   });
   assert(noneWrong.ladderSession.current.item.key === 'S:Q1', '沒有錯題時重玩順序應維持原樣');
 
+  const corrected = await beginStandard(4, 'standard', {
+    'S:Q2': { lv: 2, ok: 0, w: 2, h: 1, lastWrong: 0, t: Date.now() },
+    'S:Q3': { lv: 2, ok: 0, w: 1, h: 0, lastWrong: 1, t: Date.now() }
+  });
+  assert(corrected.ladderSession.current.item.key === 'S:Q3', '上次已答對的舊錯題不可再優先，上次仍錯的題才先出');
+
   const overWrong = {};
-  for (let i = 1; i <= 16; i++) overWrong[`S:Q${i}`] = { lv: 2, ok: 0, w: 1, h: 0, t: Date.now() };
+  for (let i = 1; i <= 16; i++) overWrong[`S:Q${i}`] = { lv: 2, ok: 0, w: 1, h: 0, lastWrong: 1, t: Date.now() };
   const capped = await beginStandard(16, 'standard', overWrong);
   const cappedKeys = [];
   let guardCap = 0;
@@ -409,7 +415,7 @@ async function testStandardRoute() {
   assert(challengePerfect.grantDirectChallengeXp(challengeXp, 430) === 0, '舊的較高 bestChallengeXp 不可被較小抽出場次再次發放');
 
   const challengeWrong = {
-    'S:Q2': { lv: 3, ok: 0, w: 1, h: 0, t: Date.now() },
+    'S:Q2': { lv: 3, ok: 0, w: 1, h: 0, lastWrong: 1, t: Date.now() },
     'S:Q5': { lv: 3, ok: 1, w: 0, h: 3, t: Date.now() }
   };
   const challengeStore = makeTestStorage();
@@ -425,7 +431,7 @@ async function testStandardRoute() {
   assert(directUnder.ladderSession.items.filter(i => !i.isReview).length === 8, '直接挑戰題數未超過上限時應維持原本題數');
 
   const directReplay = await beginStandard(4, 'direct', {
-    'S:Q3': { lv: 3, ok: 0, w: 1, h: 0, t: Date.now() }
+    'S:Q3': { lv: 3, ok: 0, w: 1, h: 0, lastWrong: 1, t: Date.now() }
   });
   assert(directReplay.ladderSession.current.stage === 3, '直接挑戰重玩仍只考第 3 階');
   assert(directReplay.ladderSession.current.item.key === 'S:Q3', '直接挑戰重玩可把先前錯題排前面，但不改每題一次規則');
