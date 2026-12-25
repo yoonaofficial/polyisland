@@ -145,6 +145,42 @@ async function testStaleSfxDropped() {
   assert(FakeAudio.playCount === before, '換題後不可再補播上一題的答題音');
 }
 
+async function testWebAudioSfxFallback() {
+  FakeAudio.instances = [];
+  FakeAudio.playCount = 0;
+  const ctx = loadAudioContext();
+  let started = 0;
+  ctx.AudioContext = function () {
+    this.state = 'suspended';
+    this.destination = {};
+    this.resume = () => { this.state = 'running'; return Promise.resolve(); };
+    this.decodeAudioData = async () => ({ duration: 0.2 });
+    this.createGain = () => ({ gain: { value: 1 }, connect() {} });
+    this.createBufferSource = () => ({
+      connect() {},
+      start() { started++; },
+      stop() {},
+      onended: null
+    });
+  };
+  ctx.fetch = async () => ({ arrayBuffer: async () => new ArrayBuffer(8) });
+  ctx.currentAudioInstance = null;
+  ctx.activeSpeechUtterance = null;
+  ctx.unlockAudioOnce();
+  await new Promise(r => setTimeout(r, 80));
+  const playsAfterUnlock = FakeAudio.playCount;
+  ctx.playSfx('correct');
+  assert(started === 1, '解鎖後答對音應優先用 Web Audio buffer 播放');
+  assert(FakeAudio.playCount === playsAfterUnlock, 'Web Audio 可用時不應先走原本的 audio 播放');
+
+  FakeAudio.playCount = 0;
+  const fallback = loadAudioContext();
+  fallback.currentAudioInstance = null;
+  fallback.activeSpeechUtterance = null;
+  fallback.playSfx('warning');
+  assert(FakeAudio.playCount === 1, 'Web Audio 尚未就緒時應保留原本 audio 播放作為後備');
+}
+
 async function testMicReleaseDelay() {
   FakeAudio.instances = [];
   FakeAudio.playCount = 0;
@@ -161,6 +197,7 @@ async function main() {
   await testTurnTaking();
   await testStaleSfxDropped();
   await testMicReleaseDelay();
+  await testWebAudioSfxFallback();
   if (failures.length) {
     console.error(`\nFAILED: ${failures.length} 項失敗，${passed} 項通過`);
     process.exit(1);

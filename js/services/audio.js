@@ -47,6 +47,7 @@
                 audioUnlocked = true;
                 if (firstUnlock) {
                     unlockSfxPlayers();
+                    unlockSfxContext();
                     try {
                         if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
                             const u = new SpeechSynthesisUtterance(' ');
@@ -123,6 +124,10 @@
             function noteQuestionAudioChanged() {
                 playbackGeneration++;
                 hideTapToListenButton(true);
+                if (currentSfxSource) {
+                    try { currentSfxSource.onended = null; currentSfxSource.stop(); } catch (e) {}
+                    currentSfxSource = null;
+                }
                 stopCurrentAnswerSfx();
             }
             ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => {
@@ -169,6 +174,51 @@
             let micReleasedAt = 0;
             function noteMicReleased() {
                 micReleasedAt = Date.now();
+                resumeSfxContext();
+            }
+            let sfxAudioContext = null;
+            const sfxBuffers = {};
+            let currentSfxSource = null;
+            function resumeSfxContext() {
+                if (sfxAudioContext && sfxAudioContext.state === 'suspended') {
+                    try { sfxAudioContext.resume(); } catch (e) {}
+                }
+            }
+            function unlockSfxContext() {
+                try {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (!AC) return;
+                    if (!sfxAudioContext) sfxAudioContext = new AC();
+                    resumeSfxContext();
+                    ['correct', 'warning'].forEach(name => {
+                        if (sfxBuffers[name] || !SFX_DATA[name] || typeof fetch !== 'function') return;
+                        fetch(SFX_DATA[name]).then(res => res.arrayBuffer()).then(buf => sfxAudioContext.decodeAudioData(buf)).then(decoded => {
+                            sfxBuffers[name] = decoded;
+                        }).catch(() => {});
+                    });
+                } catch (e) {}
+            }
+            function playSfxBuffer(name, gen, onDone) {
+                if (!sfxAudioContext || !sfxBuffers[name]) return false;
+                try {
+                    resumeSfxContext();
+                    const src = sfxAudioContext.createBufferSource();
+                    const gain = sfxAudioContext.createGain();
+                    gain.gain.value = SFX_VOLUME;
+                    src.buffer = sfxBuffers[name];
+                    src.connect(gain);
+                    gain.connect(sfxAudioContext.destination);
+                    currentSfxSource = src;
+                    currentSfxGeneration = gen;
+                    src.onended = () => {
+                        if (currentSfxSource === src) currentSfxSource = null;
+                        onDone();
+                    };
+                    src.start(0);
+                    return true;
+                } catch (e) {
+                    return false;
+                }
             }
             function micSettleDelayMs() {
                 if (!micReleasedAt) return 0;
@@ -218,9 +268,21 @@
                     }, settleMs);
                     return;
                 }
+                const genNow = playbackGeneration;
+                answerSfxPlaying = true;
+                if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
+                const bufferDone = () => {
+                    if (genNow !== playbackGeneration) return;
+                    finishAnswerSfx();
+                };
+                if ((name === 'correct' || name === 'warning') && playSfxBuffer(name, genNow, bufferDone)) {
+                    if (answerSfxTimer) clearTimeout(answerSfxTimer);
+                    answerSfxTimer = setTimeout(bufferDone, 1500);
+                    return;
+                }
                 try {
                     const a = getSfxPlayer(name);
-                    if (!a) return;
+                    if (!a) { finishAnswerSfx(); return; }
                     a._sfxToken = (a._sfxToken || 0) + 1;   // 若正在做「解鎖」，取消它，避免把真正的音效暫停
                     a.muted = false;
                     a.volume = SFX_VOLUME;
