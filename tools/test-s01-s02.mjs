@@ -337,9 +337,8 @@ async function runLadderTests() {
       assert(result.finished, `${label}：應完成結算`);
       if (route === 'standard') {
         const expectMastered = Math.min(n, 12);
-        const expectStars = (expectMastered / n) >= 0.9 ? 3 : ((expectMastered / n) >= 0.8 ? 2 : ((expectMastered / n) >= 0.6 ? 1 : 0));
-        assert(result.stars === expectStars, `${label}：應得 ${expectStars} 星，實際 ${result.stars}（mid=${result.firstPassMid}, high=${result.firstPassHigh}, mastered=${result.mastered}, graded=${result.coreGraded}）`);
-        assert(result.mastered === expectMastered, `${label}：核心題熟練數應為 ${expectMastered}，實際 ${result.mastered}`);
+        assert(result.stars === 3, `${label}：本場全對應得 3 星，實際 ${result.stars}（mid=${result.firstPassMid}, high=${result.firstPassHigh}, mastered=${result.mastered}, graded=${result.coreGraded}）`);
+        assert(result.mastered === expectMastered, `${label}：本場抽出題應全部熟練，實際 ${result.mastered}`);
         assert(result.stages.every(stage => stage === 2), `${label}：標準路線關卡只能出第 2 階，實際 ${result.stages.join(',')}`);
         assert(result.firstPassHigh === 0, `${label}：標準路線不應再出第 3 階`);
         assert(result.coreGraded === expectMastered, `${label}：標準路線全對時每題只應考一次，實際 ${result.coreGraded}`);

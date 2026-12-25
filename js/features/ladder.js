@@ -105,6 +105,37 @@ function ladderOrderWrongFirst(items) {
     });
     return wrong.concat(rest);
 }
+function ladderDrawOffsetKey() {
+    const uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) ? currentUser.uid : 'x';
+    return `ladder_draw_offset_${uid}_${ladderSession.lessonKey || ''}`;
+}
+function ladderReadDrawOffset(span) {
+    if (!span) return 0;
+    try {
+        const raw = Number(localStorage.getItem(ladderDrawOffsetKey()) || 0);
+        if (!Number.isFinite(raw) || raw < 0) return 0;
+        return Math.floor(raw) % span;
+    } catch (e) {
+        return 0;
+    }
+}
+function ladderWriteDrawOffset(next) {
+    try { localStorage.setItem(ladderDrawOffsetKey(), String(next)); } catch (e) {}
+}
+function ladderDrawStandardRunItems(orderedCore, mode) {
+    const list = orderedCore || [];
+    const cap = ladderStandardQuestionCap(mode);
+    if (list.length <= cap) return list.slice();
+    const wrong = list.filter(it => ladderWasWrongBefore(it.prev));
+    const rest = list.filter(it => !ladderWasWrongBefore(it.prev));
+    if (wrong.length >= cap) return wrong.slice(0, cap);
+    const need = cap - wrong.length;
+    const offset = ladderReadDrawOffset(rest.length);
+    const picked = [];
+    for (let i = 0; i < need; i++) picked.push(rest[(offset + i) % rest.length]);
+    ladderWriteDrawOffset((offset + need) % rest.length);
+    return wrong.concat(picked);
+}
 function ladderStandardQuestionCap(mode) {
     const key = mode || (typeof ladderSession !== 'undefined' && ladderSession.mode) || '';
     const cap = LADDER_STANDARD_QUESTION_CAP_BY_MODE[key];
@@ -247,7 +278,8 @@ async function ladderSaveState() {
     if (!currentUser || !S.lessonKey) return;
     const uid = currentUser.uid;
     window.currentUserData.lessonSummary = window.currentUserData.lessonSummary || {};
-    const groups = [{ lessonKey: S.lessonKey, items: ladderCoreItems(), total: S.totalItems, isCurrent: true }];
+    const saveCore = (S.coreBank && S.coreBank.length) ? S.coreBank : ladderCoreItems();
+    const groups = [{ lessonKey: S.lessonKey, items: saveCore, total: S.bankTotal || S.totalItems, isCurrent: true }];
     const reviewGroups = {};
     ladderReviewItems().forEach(it => {
         if (!reviewGroups[it.originLessonKey]) {
@@ -514,10 +546,15 @@ async function ladderBegin() {
     S.totalItems = S.items.length;
     S.items = S.items.concat(reviewItems);
     const warmupCore = ladderCoreItems();
+    S.coreBank = warmupCore.slice();
+    S.bankTotal = warmupCore.length;
     // 第 2 次以後：先前答錯或用過提示的核心題先出，其餘維持原順序。第一次沒有舊紀錄，順序不變。
     const orderedCore = ladderOrderWrongFirst(warmupCore);
-    S.items = orderedCore.concat(ladderReviewItems());
-    S.mainQueue = orderedCore.slice();
+    // 標準路線題數超過題型上限時，本場只抽出上限題數；錯題優先，其餘用輪替補滿。
+    const runCore = (S.route === 'standard') ? ladderDrawStandardRunItems(orderedCore, S.mode) : orderedCore;
+    S.items = runCore.concat(ladderReviewItems());
+    S.totalItems = runCore.length;
+    S.mainQueue = runCore.slice();
     S.cooldownQueue = [];
     S.reviewQueue = ladderReviewItems();
     S.reviewCooldownQueue = [];

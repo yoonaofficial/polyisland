@@ -57,7 +57,16 @@ function dummyEl(id) {
   };
 }
 
-function loadLadderContext(storedItems = null) {
+function makeTestStorage() {
+  const data = new Map();
+  return {
+    getItem: (k) => (data.has(k) ? data.get(k) : null),
+    setItem: (k, v) => { data.set(String(k), String(v)); },
+    removeItem: (k) => { data.delete(k); }
+  };
+}
+
+function loadLadderContext(storedItems = null, storage = null) {
   const document = {
     hidden: false,
     body: dummyEl('body'),
@@ -78,7 +87,7 @@ function loadLadderContext(storedItems = null) {
     location: { search: '' },
     performance: { now: () => Date.now() },
     document,
-    localStorage: { getItem() { return null; }, setItem() {}, removeItem() {} },
+    localStorage: storage || makeTestStorage(),
     currentUser: { uid: 'u-test' },
     currentUserData: { displayName: '測試', lessonSummary: {} },
     currentConfig: { category: 'korean', level: '1A', unit_id: '1', lesson: '1', mode: 'shadow' },
@@ -157,8 +166,8 @@ function makeQuestions(n) {
   return Array.from({ length: n }, (_, i) => ({ id: `Q${i + 1}`, text: `문항${i + 1}`, zh_tw: `題${i + 1}` }));
 }
 
-async function beginStandard(n, route = 'standard', storedItems = null) {
-  const ctx = loadLadderContext(storedItems);
+async function beginStandard(n, route = 'standard', storedItems = null, storage = null) {
+  const ctx = loadLadderContext(storedItems, storage);
   const questions = makeQuestions(n);
   ctx.questions = questions;
   ctx.wordQuestions = questions;
@@ -301,6 +310,10 @@ async function testStandardRoute() {
   }
   assert(overCount === 12, `句子跟讀題數多於上限時單場最多 12 題，實際 ${overCount}`);
   assert(over.ladderSession.practiceFirstMid === 12, `超過上限時只應累計實際考過的首次答對，實際 ${over.ladderSession.practiceFirstMid}`);
+  assert(over.ladderSession.totalItems === 12, `超過上限時熟練分母應為本場抽出題數，實際 ${over.ladderSession.totalItems}`);
+  assert(over.ladderComputeStars() === 3, `16 題句子跟讀標準路線全對應得 3 星，實際 ${over.ladderComputeStars()}`);
+  const overXp = over.calcUnifiedPracticeXp(over.ladderSession.totalItems, over.ladderSession.practiceFirstMid, 0, 0, 0);
+  assert(overXp.raw === 108, `16 題抽出 12 題全對 XP 應按 12 題計算為 108，實際 ${overXp.raw}`);
 
   const nearCap = await beginStandard(12, 'standard');
   const missKey = nearCap.ladderSession.current.item.key;
@@ -366,6 +379,19 @@ async function testStandardRoute() {
   }
   assert(cappedKeys.length === 12, `錯題超過上限時仍不可超過句子跟讀 12 題，實際 ${cappedKeys.length}`);
   assert(cappedKeys.every(k => overWrong[k]), '錯題超過上限時，上限內應優先都是先前錯題');
+  assert(capped.ladderComputeStars() === 3, '錯題超過上限但本場全對，仍應以抽出題數拿到 3 星');
+
+  const rotateStore = makeTestStorage();
+  const rotateA = await beginStandard(16, 'standard', null, rotateStore);
+  const rotateKeysA = rotateA.ladderSession.items.filter(i => !i.isReview).map(i => i.key);
+  const rotateB = await beginStandard(16, 'standard', null, rotateStore);
+  const rotateKeysB = rotateB.ladderSession.items.filter(i => !i.isReview).map(i => i.key);
+  assert(rotateKeysA.length === 12 && rotateKeysB.length === 12, '超過上限時每次只抽出 12 題');
+  assert(rotateKeysA.join(',') !== rotateKeysB.join(','), `重玩應輪替補上其他題，避免每次都抽同一批，實際 ${rotateKeysA.join(',')} / ${rotateKeysB.join(',')}`);
+
+  const underCap = await beginStandard(8, 'standard');
+  assert(underCap.ladderSession.totalItems === 8, '題數未超過上限時分母維持原本題數');
+  assert(underCap.ladderSession.items.filter(i => !i.isReview).map(i => i.key).join(',') === 'S:Q1,S:Q2,S:Q3,S:Q4,S:Q5,S:Q6,S:Q7,S:Q8', '題數未超過上限時順序維持原樣');
 
   const directReplay = await beginStandard(4, 'direct', {
     'S:Q3': { lv: 3, ok: 0, w: 1, h: 0, t: Date.now() }
