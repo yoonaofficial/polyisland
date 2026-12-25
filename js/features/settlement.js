@@ -150,6 +150,7 @@
             'step-quiz-word-choice',
             'step-quiz-blocks',
             'step-quiz-sentence-chat',
+            'step-quiz-trace',
             'step-quiz-ld-card'
         ];
 

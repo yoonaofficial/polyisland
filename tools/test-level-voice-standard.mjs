@@ -628,9 +628,12 @@ function testSettlementHidesQuestionView() {
   assert(/hideQuestionViewsBehindSettlement\(\)/.test(settlement), '結算開啟時應隱藏背後的題目畫面');
   assert(/restoreQuestionViewsAfterSettlement/.test(nav), '重新進入關卡時應恢復題目畫面');
   assert(/isSettlementOpen\(\)/.test(word), '結算開啟時下一題不可再被觸發');
+  assert(/step-quiz-trace/.test(settlement), '結算開啟時也應隱藏字母臨摹畫面');
+  const ladderSrc = read('js/features/ladder.js');
+  assert(/waitForAnswerSfx\(1500\)\.then\(proceed\)/.test(ladderSrc) && /isSettlementOpen\(\)/.test(ladderSrc), '等待答題音結束後仍應再確認結算是否已打開');
 
   const pages = {};
-  ['step-quiz-shadow', 'step-quiz-word-shadow', 'step-quiz-word-choice', 'step-quiz-blocks', 'step-quiz-sentence-chat'].forEach(id => {
+  ['step-quiz-shadow', 'step-quiz-word-shadow', 'step-quiz-word-choice', 'step-quiz-blocks', 'step-quiz-sentence-chat', 'step-quiz-trace'].forEach(id => {
     pages[id] = {
       id,
       classList: {
@@ -664,6 +667,7 @@ function testSettlementHidesQuestionView() {
   assert(pages['step-quiz-word-choice'].classList.contains('active') === false, '結算顯示後單字選擇題目畫面應隱藏');
   assert(pages['step-quiz-blocks'].classList.contains('active') === false, '結算顯示後字塊重組題目畫面應隱藏');
   assert(pages['step-quiz-sentence-chat'].classList.contains('active') === false, '結算顯示後對話挑戰題目畫面應隱藏');
+  assert(pages['step-quiz-trace'].classList.contains('active') === false, '結算顯示後字母臨摹畫面應隱藏');
   assert(nextBtn.disabled === true && nextBtn.style.display === 'none', '結算顯示後下一題不可操作');
   context.restoreQuestionViewsAfterSettlement();
   pages['step-quiz-word-shadow'].classList.add('active');

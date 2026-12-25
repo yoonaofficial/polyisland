@@ -401,6 +401,7 @@
             if (typeof lockNextButtonsForAdvance === 'function' && !lockNextButtonsForAdvance()) return;
             const go = () => {
                 if (typeof unlockNextButtonsAfterAdvance === 'function') unlockNextButtonsAfterAdvance();
+                if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
                 if (wordIndex < wordQuestions.length - 1) { 
                     wordIndex++; 
                     displayWordQuestion(); 
