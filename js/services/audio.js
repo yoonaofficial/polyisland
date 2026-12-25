@@ -237,6 +237,21 @@
                     setAudioPlaybackBusy(false);
                 }
             }
+            let nextAdvanceLocked = false;
+            function lockNextButtonsForAdvance() {
+                if (nextAdvanceLocked) return false;
+                nextAdvanceLocked = true;
+                try {
+                    document.querySelectorAll('.btn-nav-next').forEach(btn => { btn.disabled = true; });
+                } catch (e) {}
+                return true;
+            }
+            function unlockNextButtonsAfterAdvance() {
+                nextAdvanceLocked = false;
+                try {
+                    document.querySelectorAll('.btn-nav-next').forEach(btn => { btn.disabled = false; });
+                } catch (e) {}
+            }
             function waitForAnswerSfx(maxMs) {
                 if (!answerSfxPlaying) return Promise.resolve();
                 return new Promise(resolve => {

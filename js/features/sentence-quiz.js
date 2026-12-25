@@ -535,7 +535,9 @@ function displayQuestion() {
         function nextQuestion() { 
             if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
             if (ladderSession.active) return ladderAdvance();
+            if (typeof lockNextButtonsForAdvance === 'function' && !lockNextButtonsForAdvance()) return;
             const go = () => {
+                if (typeof unlockNextButtonsAfterAdvance === 'function') unlockNextButtonsAfterAdvance();
                 if (currentIndex < questions.length - 1) { 
                     currentIndex++; 
                     displayQuestion(); 

@@ -763,8 +763,10 @@ function ladderAdvance() {
     const c = S.current;
     if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
     if (!S.active || !c || S.advanceWaiting) return;
+    if (typeof lockNextButtonsForAdvance === 'function' && !lockNextButtonsForAdvance()) return;
     const proceed = () => {
         S.advanceWaiting = false;
+        if (typeof unlockNextButtonsAfterAdvance === 'function') unlockNextButtonsAfterAdvance();
         if (!S.active || S.current !== c) return;
         ladderStopFluency(true);
         ladderResolveLadderAnswer(c);

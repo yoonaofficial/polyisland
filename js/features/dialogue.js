@@ -358,7 +358,9 @@
 
         function nextChatRound() { 
             if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
+            if (typeof lockNextButtonsForAdvance === 'function' && !lockNextButtonsForAdvance()) return;
             const go = () => {
+                if (typeof unlockNextButtonsAfterAdvance === 'function') unlockNextButtonsAfterAdvance();
                 if (chatRoundIndex < chatRounds.length - 1) { 
                     chatRoundIndex++; 
                     displayChatRound(); 

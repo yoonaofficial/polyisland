@@ -275,8 +275,27 @@ function testIOSSafariMediaRecorderGuard() {
   assert(context.isIOSSafariBrowser() === false, 'Android Chrome 不應套用 iOS Safari 的備份錄音限制');
 }
 
+async function testNextButtonLockedDuringSfxWait() {
+  const ctx = loadAudioContext();
+  const nextBtn = { disabled: false, style: {} };
+  ctx.document.querySelectorAll = (sel) => sel === '.btn-nav-next' ? [nextBtn] : (sel === '.btn-record' ? ctx.__buttons : []);
+  ctx.playSfx('correct');
+  assert(ctx.lockNextButtonsForAdvance() === true, '第一次下一題應取得前進鎖');
+  assert(nextBtn.disabled === true, '等待答題音期間下一題應停用');
+  assert(ctx.lockNextButtonsForAdvance() === false, '等待期間再次點下一題應被擋住');
+  ctx.unlockNextButtonsAfterAdvance();
+  assert(nextBtn.disabled === false, '前進完成後下一題應恢復可按');
+
+  const word = read('js/features/word.js');
+  const sentence = read('js/features/sentence-quiz.js');
+  const chat = read('js/features/dialogue.js');
+  const ladder = read('js/features/ladder.js');
+  assert(/lockNextButtonsForAdvance/.test(word) && /lockNextButtonsForAdvance/.test(sentence) && /lockNextButtonsForAdvance/.test(chat) && /lockNextButtonsForAdvance/.test(ladder), '四條下一題路徑都應在等待期間鎖住並防止重入');
+}
+
 async function main() {
   await testTurnTaking();
+  await testNextButtonLockedDuringSfxWait();
   await testStaleSfxDropped();
   await testMicReleaseDelay();
   await testWebAudioSfxFallback();
