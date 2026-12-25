@@ -761,6 +761,7 @@ function ladderStopFluencyOnSubmit() {
 function ladderAdvance() {
     const S = ladderSession;
     const c = S.current;
+    if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
     if (!S.active || !c || S.advanceWaiting) return;
     const proceed = () => {
         S.advanceWaiting = false;

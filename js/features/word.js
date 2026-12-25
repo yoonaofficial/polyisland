@@ -396,6 +396,7 @@
         }
 
         function nextWordQuestion() { 
+            if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
             if (ladderSession.active) return ladderAdvance();
             const go = () => {
                 if (wordIndex < wordQuestions.length - 1) { 

@@ -357,6 +357,7 @@
         }
 
         function nextChatRound() { 
+            if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
             const go = () => {
                 if (chatRoundIndex < chatRounds.length - 1) { 
                     chatRoundIndex++; 

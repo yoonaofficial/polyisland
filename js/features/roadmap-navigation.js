@@ -485,6 +485,10 @@
                 setClass(targetPage, 'active', true);
                 __activeStepId = stepId;
             }
+            if (String(stepId).startsWith('step-quiz-')) {
+                setClass(targetPage, 'active', true);
+                if (typeof restoreQuestionViewsAfterSettlement === 'function') restoreQuestionViewsAfterSettlement();
+            }
             if (typeof applyAnswerModeUI === 'function') applyAnswerModeUI();
             else if (typeof syncGlobalAnswerModeToggle === 'function') syncGlobalAnswerModeToggle();
             if (typeof hideTapToListenButton === 'function' && !(String(stepId).startsWith('step-quiz-'))) hideTapToListenButton(true);

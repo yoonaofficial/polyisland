@@ -621,8 +621,59 @@ async function testWordChoiceReplaySaveLoad() {
   assert(loaded && loaded.lastWrong === 1, '重新載入後 prev.lastWrong 應為 1');
 }
 
+function testSettlementHidesQuestionView() {
+  const settlement = read('js/features/settlement.js');
+  const nav = read('js/features/roadmap-navigation.js');
+  const word = read('js/features/word.js');
+  assert(/hideQuestionViewsBehindSettlement\(\)/.test(settlement), '結算開啟時應隱藏背後的題目畫面');
+  assert(/restoreQuestionViewsAfterSettlement/.test(nav), '重新進入關卡時應恢復題目畫面');
+  assert(/isSettlementOpen\(\)/.test(word), '結算開啟時下一題不可再被觸發');
+
+  const pages = {};
+  ['step-quiz-shadow', 'step-quiz-word-shadow', 'step-quiz-word-choice', 'step-quiz-blocks', 'step-quiz-sentence-chat'].forEach(id => {
+    pages[id] = {
+      id,
+      classList: {
+        _s: new Set(['active']),
+        add(c) { this._s.add(c); },
+        remove(c) { this._s.delete(c); },
+        contains(c) { return this._s.has(c); }
+      },
+      setAttribute() {},
+      removeAttribute() {}
+    };
+  });
+  const nextBtn = { style: { display: 'inline-block' }, disabled: false };
+  const modal = { classList: { contains(c) { return c === 'show'; } } };
+  const context = {
+    console,
+    byId(id) { return id === 'modal-challenge-settlement' ? modal : pages[id] || null; },
+    document: { querySelectorAll(sel) { return sel === '.btn-nav-next' ? [nextBtn] : []; } },
+    setText() {},
+    openModal() {},
+    playSfx() {},
+    ladderRenderSettlement() {},
+    formatDurationCN() { return ''; }
+  };
+  context.window = context;
+  vm.createContext(context);
+  vm.runInContext(settlement, context);
+  context.hideQuestionViewsBehindSettlement();
+  assert(pages['step-quiz-word-shadow'].classList.contains('active') === false, '結算顯示後單字跟讀題目畫面應隱藏');
+  assert(pages['step-quiz-shadow'].classList.contains('active') === false, '結算顯示後句子跟讀題目畫面應隱藏');
+  assert(pages['step-quiz-word-choice'].classList.contains('active') === false, '結算顯示後單字選擇題目畫面應隱藏');
+  assert(pages['step-quiz-blocks'].classList.contains('active') === false, '結算顯示後字塊重組題目畫面應隱藏');
+  assert(pages['step-quiz-sentence-chat'].classList.contains('active') === false, '結算顯示後對話挑戰題目畫面應隱藏');
+  assert(nextBtn.disabled === true && nextBtn.style.display === 'none', '結算顯示後下一題不可操作');
+  context.restoreQuestionViewsAfterSettlement();
+  pages['step-quiz-word-shadow'].classList.add('active');
+  assert(nextBtn.disabled === false, '重新進入關卡後下一題應恢復可按');
+  assert(pages['step-quiz-word-shadow'].classList.contains('active') === true, '重新進入關卡後題目畫面應再顯示');
+}
+
 async function main() {
   testMarkup();
+  testSettlementHidesQuestionView();
   await testStandardRoute();
   await testWordChoiceReplaySaveLoad();
   if (failures.length) {

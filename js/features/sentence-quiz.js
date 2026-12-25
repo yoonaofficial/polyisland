@@ -533,6 +533,7 @@ function displayQuestion() {
         }
 
         function nextQuestion() { 
+            if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
             if (ladderSession.active) return ladderAdvance();
             const go = () => {
                 if (currentIndex < questions.length - 1) { 
