@@ -284,6 +284,11 @@ async function testSpeechRecoveryThenTyping() {
   await new Promise(r => setTimeout(r, 1100));
   assert(context.answerInputMode === 'type', '重試仍失敗後應改用打字作答');
   assert(created === 2, '改用打字後不可再無限重建辨識');
+
+  const layout = read('js/features/answer-layout.js');
+  const autoFn = layout.slice(layout.indexOf('function switchAnswerModeToTyping'), layout.indexOf('function toggleAnswerMode'));
+  assert(!/localStorage\.setItem\('preferred_answer_mode'/.test(autoFn), '辨識失敗後的自動改打字不可寫入 preferred_answer_mode');
+  assert(/function toggleAnswerMode[\s\S]*localStorage\.setItem\('preferred_answer_mode'/.test(layout), '手動切換打字仍應記住選擇');
 }
 
 function testIOSSafariMediaRecorderGuard() {

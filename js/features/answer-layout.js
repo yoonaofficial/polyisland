@@ -269,7 +269,6 @@
                 return;
             }
             answerInputMode = 'type';
-            try { localStorage.setItem('preferred_answer_mode', 'type'); } catch (e) {}
             applyAnswerModeUI();
         }
 
