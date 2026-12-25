@@ -3228,6 +3228,16 @@ html.is-keyboard-open .shadow-layout.active .act-toggle {
 .shadow-layout.active .ans-mic {
     bottom: calc(70px + env(safe-area-inset-bottom)) !important;
 }
+.shadow-layout .ans-mic .sl-btn.btn-mic-reset,
+.shadow-layout .sl-btn.btn-mic-reset {
+    width: 36px !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    max-width: 36px !important;
+    border-radius: 50% !important;
+    border-bottom-width: 0 !important;
+    box-shadow: 0 3px 0 #d97706 !important;
+}
 
 /* 打字輸入改為單行膠囊，鍵盤開關都一樣 */
 body[data-answer-mode="type"] .shadow-layout .ans-row,
