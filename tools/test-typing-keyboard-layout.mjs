@@ -431,6 +431,119 @@ for (const type of types) {
   await page.screenshot({ path: path.join(artifactDir, `focus-${type.name}.png`) });
 }
 
+const micPages = [
+  { name: 'shadow', page: 'step-quiz-shadow' },
+  { name: 'word_shadow', page: 'step-quiz-word-shadow' },
+  { name: 'sentence_chat', page: 'step-quiz-sentence-chat' }
+];
+const micRows = [];
+await page.setViewportSize({ width: 375, height: 812 });
+for (const type of micPages) {
+  const closed = await page.evaluate((type) => {
+    document.body.dataset.answerMode = 'voice';
+    document.documentElement.classList.remove('is-keyboard-open');
+    document.querySelectorAll('.step-page').forEach(el => { el.classList.remove('active'); el.style.display = 'none'; });
+    const pageEl = document.getElementById(type.page);
+    pageEl.classList.add('active');
+    pageEl.style.display = 'block';
+    pageEl.querySelectorAll('.ans-row, .act-row, .sl-card').forEach(el => el.classList.remove('is-answered'));
+    const mic = pageEl.querySelector('.ans-mic');
+    if (mic) mic.style.display = 'flex';
+    const record = pageEl.querySelector('.btn-record');
+    const reset = pageEl.querySelector('.btn-mic-reset');
+    if (record) record.style.display = 'inline-flex';
+    if (reset) reset.style.display = 'inline-flex';
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height, display: getComputedStyle(el).display };
+    };
+    return {
+      record: box(record),
+      reset: box(reset),
+      mic: box(mic),
+      question: box(pageEl.querySelector('.sl-card')),
+      input: box(pageEl.querySelector('.ans-row'))
+    };
+  }, type);
+
+  await page.setViewportSize({ width: 375, height: 330 });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const open = await page.evaluate((type) => {
+    document.documentElement.classList.add('is-keyboard-open');
+    const vv = window.visualViewport;
+    document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+    document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
+    const pageEl = document.getElementById(type.page);
+    const record = pageEl.querySelector('.btn-record');
+    const reset = pageEl.querySelector('.btn-mic-reset');
+    const mic = pageEl.querySelector('.ans-mic');
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height, display: getComputedStyle(el).display };
+    };
+    return {
+      record: box(record),
+      reset: box(reset),
+      mic: box(mic),
+      question: box(pageEl.querySelector('.sl-card')),
+      input: box(pageEl.querySelector('.ans-row'))
+    };
+  }, type);
+  await page.screenshot({ path: path.join(artifactDir, `mic-keyboard-open-${type.name}.png`) });
+
+  await page.evaluate(() => document.documentElement.classList.remove('is-keyboard-open'));
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  const restored = await page.evaluate((type) => {
+    document.body.dataset.answerMode = 'voice';
+    document.documentElement.classList.remove('is-keyboard-open');
+    const pageEl = document.getElementById(type.page);
+    pageEl.querySelectorAll('.ans-row, .act-row, .sl-card').forEach(el => el.classList.remove('is-answered'));
+    const record = pageEl.querySelector('.btn-record');
+    const reset = pageEl.querySelector('.btn-mic-reset');
+    const mic = pageEl.querySelector('.ans-mic');
+    if (mic) mic.style.display = 'flex';
+    if (record) record.style.display = 'inline-flex';
+    if (reset) reset.style.display = 'inline-flex';
+    const box = (el) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.x, y: r.y, w: r.width, h: r.height, display: getComputedStyle(el).display };
+    };
+    return { record: box(record), reset: box(reset), mic: box(mic) };
+  }, type);
+  await page.screenshot({ path: path.join(artifactDir, `mic-keyboard-closed-${type.name}.png`) });
+
+  const sameRect = (a, b) => Math.abs(a.x - b.x) < 0.6 && Math.abs(a.y - b.y) < 0.6 && Math.abs(a.w - b.w) < 0.6 && Math.abs(a.h - b.h) < 0.6;
+  const zero = (r) => r.w === 0 && r.h === 0 && r.display === 'none';
+  const movedUp = open.question.y < closed.question.y - 0.5 && open.input.y < closed.input.y - 0.5;
+  const row = { type: type.name, closed, open, restored, movedUp };
+  micRows.push(row);
+  const checks = [
+    [zero(open.record) && zero(open.reset), `${type.name} keyboard-open record/reset 0x0`],
+    [open.mic.w === 0 && open.mic.h === 0, `${type.name} keyboard-open mic row collapsed`],
+    [movedUp, `${type.name} question and input moved up`],
+    [sameRect(restored.record, closed.record), `${type.name} record restored`],
+    [sameRect(restored.reset, closed.reset), `${type.name} reset restored`],
+    [closed.record.w === 56 && closed.record.h === 56, `${type.name} closed record 56x56`],
+    [closed.reset.w === 36 && closed.reset.h === 36, `${type.name} closed reset 36x36`]
+  ];
+  for (const [ok, msg] of checks) {
+    if (!ok) {
+      failed = true;
+      console.error('[FAIL]', msg, JSON.stringify(row));
+    } else {
+      console.log('[OK]', msg, JSON.stringify({
+        openRecord: open.record, openReset: open.reset,
+        closedRecord: closed.record, closedReset: closed.reset,
+        restoredRecord: restored.record, restoredReset: restored.reset,
+        questionY: { closed: closed.question.y, open: open.question.y },
+        inputY: { closed: closed.input.y, open: open.input.y }
+      }));
+    }
+  }
+}
+results.push({ mic: micRows });
+
 fs.writeFileSync(path.join(artifactDir, 'keyboard-layout-metrics.json'), JSON.stringify(results, null, 2));
 await browser.close();
 server.close();

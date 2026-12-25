@@ -3300,3 +3300,34 @@ body[data-answer-mode="type"] .shadow-layout .ans-row.is-answered > .answer-typi
     position: relative !important;
     display: flex !important;
 }
+
+/* 鍵盤開啟：錄音鍵與重置鍵隱藏並收合列高，題目與輸入框上移；關閉後回到原本位置與尺寸 */
+html.is-keyboard-open .shadow-layout.active .ans-mic,
+html.is-keyboard-open .shadow-layout.active .ans-mic .btn-record,
+html.is-keyboard-open .shadow-layout.active .ans-mic .btn-mic-reset,
+html.is-keyboard-open .shadow-layout.active .btn-record,
+html.is-keyboard-open .shadow-layout.active .btn-mic-reset,
+html.is-keyboard-open .shadow-layout .sl-btn.btn-record,
+html.is-keyboard-open .shadow-layout .sl-btn.btn-mic-reset {
+    display: none !important;
+    visibility: hidden !important;
+}
+html.is-keyboard-open .shadow-layout.active .ans-mic {
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 0 !important;
+    width: 0 !important;
+    max-width: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    overflow: hidden !important;
+    pointer-events: none !important;
+    border: 0 !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-card {
+    margin-bottom: 0 !important;
+}
+html.is-keyboard-open .shadow-layout.active .ans-row {
+    margin-top: 0 !important;
+}
