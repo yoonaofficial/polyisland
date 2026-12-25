@@ -107,9 +107,23 @@
                 playAudioOrTTS(queued.audioUrl, queued.fallbackText, queued.rate);
                 setTimeout(() => { tapToListenBusy = false; }, 500);
             }
+            let currentSfxPlayer = null;
+            let currentSfxGeneration = 0;
+            function stopCurrentAnswerSfx() {
+                const a = currentSfxPlayer;
+                currentSfxPlayer = null;
+                if (!a) return;
+                try {
+                    a.onended = null;
+                    a.pause();
+                    a.currentTime = 0;
+                } catch (e) {}
+                finishAnswerSfx();
+            }
             function noteQuestionAudioChanged() {
                 playbackGeneration++;
                 hideTapToListenButton(true);
+                stopCurrentAnswerSfx();
             }
             ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => {
                 document.addEventListener(ev, unlockAudioOnce, { passive: true, capture: true });
@@ -192,16 +206,29 @@
                     answerSfxPlaying = true;
                     if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
                     const token = a._sfxToken;
+                    const gen = playbackGeneration;
+                    currentSfxPlayer = a;
+                    currentSfxGeneration = gen;
                     const onDone = () => {
                         if (a._sfxToken !== token) return;
+                        if (gen !== playbackGeneration) return;
                         a.onended = null;
+                        if (currentSfxPlayer === a) currentSfxPlayer = null;
                         finishAnswerSfx();
                     };
                     a.onended = onDone;
                     if (answerSfxTimer) clearTimeout(answerSfxTimer);
                     answerSfxTimer = setTimeout(onDone, 1500);
                     const pr = a.play();
-                    if (pr && typeof pr.catch === 'function') pr.catch(() => { onDone(); });
+                    if (pr && typeof pr.then === 'function') {
+                        pr.then(() => {
+                            if (gen !== playbackGeneration || a._sfxToken !== token) {
+                                try { a.pause(); a.currentTime = 0; } catch (e) {}
+                            }
+                        }).catch(() => { onDone(); });
+                    } else if (pr && typeof pr.catch === 'function') {
+                        pr.catch(() => { onDone(); });
+                    }
                 } catch (e) {
                     finishAnswerSfx();
                 }

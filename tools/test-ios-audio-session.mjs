@@ -131,8 +131,23 @@ async function testTurnTaking() {
   assert(ctx.__stopped == null, '錄音進行中播放請求不可順便停止辨識');
 }
 
+async function testStaleSfxDropped() {
+  FakeAudio.instances = [];
+  const ctx = loadAudioContext();
+  ctx.playSfx('correct');
+  const old = FakeAudio.instances[FakeAudio.instances.length - 1];
+  assert(old && old.paused === false, '換題前答對音應正在播放');
+  ctx.noteQuestionAudioChanged();
+  assert(old.paused === true, '換題後上一題正在播放的答對音應停止');
+  const before = FakeAudio.playCount;
+  await Promise.resolve();
+  assert(old.paused === true, '換題後舊的答對音不可再繼續播放');
+  assert(FakeAudio.playCount === before, '換題後不可再補播上一題的答題音');
+}
+
 async function main() {
   await testTurnTaking();
+  await testStaleSfxDropped();
   if (failures.length) {
     console.error(`\nFAILED: ${failures.length} 項失敗，${passed} 項通過`);
     process.exit(1);
