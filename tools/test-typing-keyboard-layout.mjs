@@ -118,6 +118,7 @@ for (const address of addressCases) {
         const vvNow = window.visualViewport;
         document.documentElement.style.setProperty('--vvh', Math.round(vvNow.height) + 'px');
         document.documentElement.style.setProperty('--vvtop', Math.round(vvNow.offsetTop) + 'px');
+        if (typeof window.syncQuestionScroll === 'function') window.syncQuestionScroll();
         const submit = document.querySelector(type.submit);
         const input = document.querySelector(type.input);
         const question = document.querySelector(type.question);
@@ -140,8 +141,13 @@ for (const address of addressCases) {
           vvHeight: vv.height,
           vvTop: vv.offsetTop,
           limit: vv.height - 8,
-          hitsInput: hits(sr, ir),
-          hitsQuestion: hits(sr, qr)
+          hitsInput: hits(sr, ir) || hits(ir, qr),
+          hitsQuestion: hits(sr, qr),
+          inputHeight: Math.round(input.getBoundingClientRect().height),
+          questionScroll: question.scrollHeight,
+          questionClient: question.clientHeight,
+          questionBox: question.scrollHeight,
+          onScreen: [sr, ir, qr].every(r => r.top >= -0.5 && r.bottom <= vv.height + 0.5)
         };
       }, { type, keyboard });
       const ok = measured.submitBottom <= measured.limit + 0.5;
@@ -155,16 +161,23 @@ for (const address of addressCases) {
       }
       const clear = !measured.hitsInput && !measured.hitsQuestion;
       const clearLabel = `${address.name} keyboard-${keyboard} ${type.name} input.bottom ${measured.inputBottom.toFixed(1)} submit.top ${measured.submitTop.toFixed(1)} question.bottom ${measured.questionBottom.toFixed(1)}`;
-      if (!clear) {
-        const shortfall = Math.max(measured.inputBottom, measured.questionBottom) - measured.submitTop;
-        if (keyboard === 'open' && address.name === 'address-bottom') {
-          console.log('[SHORTFALL]', clearLabel, 'shortfall', shortfall.toFixed(1));
-        } else {
-          failed = true;
-          console.error('[FAIL] overlap', clearLabel);
-        }
+      if (!clear || !measured.onScreen) {
+        failed = true;
+        console.error('[FAIL] overlap or offscreen', clearLabel, JSON.stringify(measured));
       } else {
         console.log('[OK] no overlap', clearLabel);
+      }
+      const overflowCase = keyboard === 'open' && address.name === 'address-bottom';
+      const scrolled = measured.questionScroll > measured.questionClient;
+      if (measured.inputHeight !== 38) {
+        failed = true;
+        console.error('[FAIL] input height', type.name, measured.inputHeight);
+      }
+      if (!overflowCase && scrolled) {
+        failed = true;
+        console.error('[FAIL] question scroll', address.name, keyboard, type.name, measured.questionScroll, measured.questionClient);
+      } else {
+        console.log('[OK] question scroll', address.name, keyboard, type.name, measured.questionScroll, measured.questionClient, scrolled ? 'overflow' : 'fit');
       }
       if (keyboard === 'open' && address.name === 'address-top') {
         await page.evaluate(() => {
@@ -286,7 +299,7 @@ for (const type of types) {
     [within(open.input), `${type.name} input within 0..330`],
     [within(open.submit), `${type.name} submit within 0..330`],
     [same(open.question.w, closed.q.w) && ((type.name === 'word_shadow' || type.name === 'sentence_chat') || same(open.question.h, closed.q.h)) && open.question.font === closed.q.font, `${type.name} question size unchanged`],
-    [same(open.input.w, closed.input.w) && same(open.input.h, closed.input.h) && open.input.font === closed.input.font, `${type.name} input size unchanged`],
+    [same(open.input.h, closed.input.h) && open.input.font === closed.input.font, `${type.name} input size unchanged`],
     [open.fixed.every(f => f.top >= -1 && f.bottom <= 813), `${type.name} fixed elements within 0..812`],
     [open.active === type.input.slice(1), `${type.name} input focused`]
   ];

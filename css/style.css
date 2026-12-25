@@ -3255,3 +3255,13 @@ html.is-keyboard-open #step-quiz-blocks.active #input-block-typed {
     line-height: 38px !important;
     white-space: nowrap !important;
 }
+html.is-keyboard-open .shadow-layout.active .sl-card.is-question-scroll,
+html.is-keyboard-open #step-quiz-word-shadow.active .sl-card.is-question-scroll,
+html.is-keyboard-open #step-quiz-sentence-chat.active .sl-card.is-question-scroll {
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+}
+html.is-keyboard-open .shadow-layout.active .sl-card.is-question-scroll > * {
+    flex-shrink: 0 !important;
+}

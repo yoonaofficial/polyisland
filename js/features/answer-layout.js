@@ -365,8 +365,8 @@
         function visibleTypingInput() {
             const page = document.querySelector('.step-page.active');
             if (!page) return null;
-            if (page.id === 'step-quiz-word-choice') return byId('input-word-choice-typed');
-            if (page.id === 'step-quiz-blocks') return byId('input-block-typed');
+            if (page.id === 'step-quiz-word-choice') return document.getElementById('input-word-choice-typed');
+            if (page.id === 'step-quiz-blocks') return document.getElementById('input-block-typed');
             return page.querySelector('.answer-typing-input');
         }
 
@@ -477,7 +477,48 @@
                 document.documentElement.style.setProperty('--vvtop', Math.round(viewTop) + 'px');
                 document.documentElement.style.setProperty('--answer-btn-h', btnH + 'px');
                 document.documentElement.classList.toggle('is-keyboard-open', kbOffset > 0);
+                syncQuestionScroll();
             };
+
+            function syncQuestionScroll() {
+                const page = document.querySelector('.step-page.active');
+                const card = page && page.querySelector('.sl-card');
+                const input = visibleTypingInput();
+                const row = input && (input.closest('.ans-row, .wc-zone, .blk-stage') || input);
+                if (row) {
+                    row.style.position = '';
+                    row.style.top = '';
+                    row.style.left = '';
+                    row.style.right = '';
+                    row.style.height = '';
+                }
+                if (card) {
+                    card.classList.remove('is-question-scroll');
+                    card.style.maxHeight = '';
+                    card.style.height = '';
+                    card.style.overflowY = '';
+                }
+                if (!card || !input || !document.documentElement.classList.contains('is-keyboard-open')) return;
+                const submit = page.querySelector('.answer-submit-btn, #btn-check-block, #btn-submit-word-choice-typed');
+                if (!submit || getComputedStyle(submit).display === 'none') return;
+                const submitTop = submit.getBoundingClientRect().top;
+                const inputTop = submitTop - 38;
+                const cardTop = card.getBoundingClientRect().top;
+                if (cardTop + card.scrollHeight <= inputTop + 0.5) return;
+                if (row) {
+                    row.style.position = 'fixed';
+                    row.style.left = '9px';
+                    row.style.right = '9px';
+                    row.style.top = inputTop + 'px';
+                    row.style.height = '38px';
+                }
+                card.classList.add('is-question-scroll');
+                const scrollH = Math.max(0, inputTop - cardTop) + 'px';
+                card.style.height = scrollH;
+                card.style.maxHeight = scrollH;
+                card.style.overflowY = 'auto';
+            }
+            window.syncQuestionScroll = syncQuestionScroll;
             const scheduleUpdate = () => {
                 if (rafId) return;
                 rafId = requestAnimationFrame(updateOffset);
