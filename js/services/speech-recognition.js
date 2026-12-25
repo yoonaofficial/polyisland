@@ -15,6 +15,57 @@
         let speechHeardSound = false;
         let micStreamActive = null;
         let micTrackLive = false;
+        let speechEngineStarted = false;
+        let speechStartRetryUsed = false;
+        let speechStartWatch = null;
+        let speechRecovering = false;
+
+        function clearSpeechStartWatch() {
+            if (speechStartWatch) {
+                clearTimeout(speechStartWatch);
+                speechStartWatch = null;
+            }
+        }
+
+        function switchToTypingAfterSpeechFailure() {
+            if (typeof switchAnswerModeToTyping === 'function') switchAnswerModeToTyping();
+            showMicUserMessage('語音辨識無法啟動，已改用打字作答');
+        }
+
+        function recoverSpeechRecognitionOnce() {
+            if (speechRecovering) return;
+            if (speechStartRetryUsed) {
+                clearSpeechStartWatch();
+                try { stopSpeechRecognition(); } catch (e) {}
+                switchToTypingAfterSpeechFailure();
+                return;
+            }
+            speechStartRetryUsed = true;
+            speechRecovering = true;
+            clearSpeechStartWatch();
+            try { stopSpeechRecognition({ soft: true }); } catch (e) {}
+            speechRecovering = false;
+            const ok = initSpeechRecognition();
+            if (!ok || !recognition) {
+                switchToTypingAfterSpeechFailure();
+                return;
+            }
+            try {
+                recognition.start();
+                armSpeechStartWatch(recognition);
+            } catch (e) {
+                switchToTypingAfterSpeechFailure();
+            }
+        }
+
+        function armSpeechStartWatch(rec) {
+            clearSpeechStartWatch();
+            speechStartWatch = setTimeout(function () {
+                speechStartWatch = null;
+                if (speechEngineStarted || recognition !== rec || speechManualStop) return;
+                recoverSpeechRecognitionOnce();
+            }, 1000);
+        }
 
 
         /* ========== 統一麥克風狀態機（三模式共用） ==========
@@ -329,6 +380,7 @@
                 speechManualStop = true;
                 speechSessionActive = false;
                 if (speechRestartTimer) { clearTimeout(speechRestartTimer); speechRestartTimer = null; }
+                clearSpeechStartWatch();
                 if (speechSoundWatchdog) { clearTimeout(speechSoundWatchdog); speechSoundWatchdog = null; }
                 if (!soft) isStartingRecording = false;
                 if (recognition) {
@@ -1081,6 +1133,7 @@
 
             stopSpeechRecognition({ soft: true });
             if (typeof stopAllAudioPlayback === 'function') stopAllAudioPlayback();
+            speechEngineStarted = false;
             speechSessionActive = true;
             speechManualStop = false;
             speechCommittedTranscript = '';
@@ -1108,10 +1161,12 @@
                     activeLbl.innerText = micTrackLive ? "已收到聲音，辨識中..." : "辨識中（若上方無橘點請點重置鍵）...";
                 }
             };
-            rec.onaudiostart = markSpeechHeard;
+            rec.onaudiostart = () => { speechEngineStarted = true; clearSpeechStartWatch(); markSpeechHeard(); };
             rec.onsoundstart = markSpeechHeard;
             rec.onspeechstart = markSpeechHeard;
             rec.onstart = () => {
+                speechEngineStarted = true;
+                clearSpeechStartWatch();
                 isStartingRecording = false;
                 isToggling = false;
                 // 若硬體音訊軌道已確認 live，才維持錄音紅燈；否則等 onaudiostart 才亮
@@ -1153,6 +1208,10 @@
             rec.onerror = (e) => {
                 const errCode = (e && e.error) ? e.error : 'unknown';
                 console.warn("語音辨識出錯:", errCode);
+                if ((errCode === 'audio-capture' || errCode === 'aborted') && !speechManualStop && !speechRecovering) {
+                    recoverSpeechRecognitionOnce();
+                    return;
+                }
                 if (typeof ladderNoteDeviceIssue === 'function') ladderNoteDeviceIssue();
                 window.__speechFailureCount = (window.__speechFailureCount || 0) + 1;
                 const transient = ['no-speech','aborted','network'].includes(errCode);
@@ -1249,6 +1308,8 @@
 
             if (isToggling || micState === MIC_STARTING) return;
             isToggling = true;
+            speechStartRetryUsed = false;
+            speechEngineStarted = false;
             setMicState(MIC_STARTING);
 
             try {
@@ -1326,6 +1387,7 @@
                     if (activeLbl) activeLbl.innerText = "麥克風已啟動，請開始發音...";
                     try {
                         recognition.start();
+                        armSpeechStartWatch(recognition);
                     } catch (startErr) {
                         console.warn("recognition.start 失敗:", startErr);
                         setMicTroubleState(true);

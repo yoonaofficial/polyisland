@@ -193,11 +193,77 @@ async function testMicReleaseDelay() {
   assert(FakeAudio.playCount === 1, '麥克風釋放約 300ms 後才播放答題音');
 }
 
+async function testSpeechRecoveryThenTyping() {
+  let created = 0;
+  const instances = [];
+  function FakeRecognition() {
+    created++;
+    this.start = () => {};
+    this.stop = () => {};
+    this.abort = () => {};
+    instances.push(this);
+  }
+  const document = {
+    hidden: false,
+    body: { appendChild() {} },
+    getElementById() { return { innerText: '', style: {}, classList: { toggle() {} }, closest() { return null; } }; },
+    querySelector() { return null; },
+    querySelectorAll() { return []; },
+    addEventListener() {},
+    createElement() { return { style: {}, classList: { toggle() {} } }; }
+  };
+  const context = {
+    console, setTimeout, clearTimeout, Promise, Date, Math, document,
+    navigator: { userAgent: 'Mozilla/5.0', mediaDevices: null },
+    location: { search: '', hostname: 'localhost' },
+    isSecureContext: true,
+    currentConfig: { category: 'korean', mode: 'word_shadow', level: '1A' },
+    wordQuestions: [{ text: '안녕' }],
+    wordIndex: 0,
+    questions: [],
+    currentIndex: 0,
+    isRecording: false,
+    isStartingRecording: false,
+    isToggling: false,
+    isCurrentQuestionAnswered: false,
+    recognition: null,
+    mediaRecorder: null,
+    recordedAudioChunks: [],
+    userRecordedAudioUrl: null,
+    lastRecognizedSpeechText: '',
+    micGraceUntil: 0,
+    answerInputMode: 'voice',
+    localStorage: { getItem() { return null; }, setItem() {} },
+    SpeechRecognition: FakeRecognition,
+    webkitSpeechRecognition: FakeRecognition
+  };
+  context.window = context;
+  context.showCoinToast = () => {};
+  context.showMicUserMessage = (msg) => { context.__msg = msg; };
+  context.applyAnswerModeUI = () => {};
+  context.switchAnswerModeToTyping = () => { context.answerInputMode = 'type'; };
+  context.getRecognitionLocaleForTarget = () => 'ko-KR';
+  context.getCurrentSpeechTargetText = () => '안녕';
+  context.stopAllAudioPlayback = () => {};
+  context.revokeUserAudioUrl = () => {};
+  vm.createContext(context);
+  vm.runInContext(read('js/services/speech-recognition.js'), context);
+  context.requestToggleRecording();
+  await new Promise(r => setTimeout(r, 30));
+  assert(created === 1, '第一次按錄音應建立辨識物件');
+  await new Promise(r => setTimeout(r, 1100));
+  assert(created === 2, `1 秒內沒有 onstart 時應重建辨識並重試一次，實際建立 ${created} 次`);
+  await new Promise(r => setTimeout(r, 1100));
+  assert(context.answerInputMode === 'type', '重試仍失敗後應改用打字作答');
+  assert(created === 2, '改用打字後不可再無限重建辨識');
+}
+
 async function main() {
   await testTurnTaking();
   await testStaleSfxDropped();
   await testMicReleaseDelay();
   await testWebAudioSfxFallback();
+  await testSpeechRecoveryThenTyping();
   if (failures.length) {
     console.error(`\nFAILED: ${failures.length} 項失敗，${passed} 項通過`);
     process.exit(1);
