@@ -3005,3 +3005,30 @@ html.is-keyboard-open #step-grammar.active .block-action-parallel-row {
 html.is-keyboard-open #btn-global-answer-mode-toggle.global-answer-mode-toggle {
     bottom: max(12px, calc(var(--kb-offset, 0px) + 8px));
 }
+
+/* 自動播放被擋時的「點我聽」：置中大鍵，不蓋住錄音、切換與作答 */
+.btn-tap-to-listen {
+    position: fixed;
+    left: 50%;
+    top: 46%;
+    transform: translate(-50%, -50%);
+    z-index: 110;
+    min-width: 168px;
+    min-height: 64px;
+    padding: 12px 28px;
+    border: none;
+    border-radius: 18px;
+    background: var(--duo-blue, #1cb0f6);
+    color: #ffffff;
+    font-size: 1.45rem;
+    font-weight: 900;
+    box-shadow: 0 6px 0 #1899d6;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+}
+.btn-tap-to-listen:active {
+    transform: translate(-50%, calc(-50% + 2px));
+    box-shadow: 0 3px 0 #1899d6;
+}

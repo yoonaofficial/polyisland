@@ -188,6 +188,8 @@ function testMarkup() {
   assert(/此瀏覽器不支援語音辨識/.test(speech), '不支援語音辨識時應有明確說明');
   assert(/麥克風權限未開啟/.test(speech), '麥克風權限被拒時應有明確說明');
   assert(/pendingPlayback/.test(audio) && /not-allowed/.test(audio), '自動播放被擋時應在下次手勢重試');
+  assert(/點我聽/.test(audio) && /btn-tap-to-listen/.test(audio) && /playPendingAudioFromTap/.test(audio), '自動播放被擋時應顯示「點我聽」');
+  assert(/noteQuestionAudioChanged/.test(audio) && /hideTapToListenButton/.test(audio), '換題或結束關卡時應能收起「點我聽」');
   assert(/releaseAudioPlaybackLock/.test(audio), '播放失敗後應解除錄音鎖，避免錄音鍵沒反應');
   assert(/ko-KR/.test(audio) && /ja-JP/.test(audio) && /en-US/.test(audio), 'TTS 應使用正確語言代碼');
 }

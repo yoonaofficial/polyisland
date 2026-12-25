@@ -29,6 +29,7 @@ function onActiveQuestionChanged() {
     questionCreditSeconds = 0;
     markMeaningfulAction();
     refreshPeekCards();
+    if (typeof noteQuestionAudioChanged === 'function') noteQuestionAudioChanged();
 }
 function persistPendingFocusLocal() {
     if (!pendingFocusOwnerUid) return;

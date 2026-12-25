@@ -61,11 +61,55 @@
                         if (pr && typeof pr.catch === 'function') pr.catch(() => {});
                     } catch (e) {}
                 }
-                if (pendingPlayback) {
-                    const queued = pendingPlayback;
-                    pendingPlayback = null;
-                    setTimeout(() => playAudioOrTTS(queued.audioUrl, queued.fallbackText, queued.rate), 0);
+                // 自動播放被擋時改由「點我聽」接手，避免任意點擊造成重複播放
+            }
+
+            let tapToListenBusy = false;
+            let playbackGeneration = 0;
+            function ensureTapToListenButton() {
+                let btn = document.getElementById('btn-tap-to-listen');
+                if (btn) return btn;
+                btn = document.createElement('button');
+                btn.id = 'btn-tap-to-listen';
+                btn.type = 'button';
+                btn.className = 'btn-tap-to-listen';
+                btn.textContent = '點我聽';
+                btn.setAttribute('aria-label', '點我聽');
+                btn.style.display = 'none';
+                btn.addEventListener('click', playPendingAudioFromTap);
+                document.body.appendChild(btn);
+                return btn;
+            }
+            function showTapToListenButton() {
+                const btn = ensureTapToListenButton();
+                btn.style.display = 'flex';
+            }
+            function hideTapToListenButton(clearPending) {
+                const btn = document.getElementById('btn-tap-to-listen');
+                if (btn) btn.style.display = 'none';
+                if (clearPending) pendingPlayback = null;
+            }
+            function playPendingAudioFromTap(ev) {
+                if (ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
                 }
+                if (tapToListenBusy) return;
+                const queued = pendingPlayback;
+                if (!queued) {
+                    hideTapToListenButton(false);
+                    return;
+                }
+                tapToListenBusy = true;
+                pendingPlayback = null;
+                hideTapToListenButton(false);
+                unlockAudioOnce();
+                playAudioOrTTS(queued.audioUrl, queued.fallbackText, queued.rate);
+                setTimeout(() => { tapToListenBusy = false; }, 500);
+            }
+            function noteQuestionAudioChanged() {
+                playbackGeneration++;
+                hideTapToListenButton(true);
             }
             ['pointerdown', 'touchend', 'click', 'keydown'].forEach(ev => {
                 document.addEventListener(ev, unlockAudioOnce, { passive: true, capture: true });
@@ -164,12 +208,14 @@
              * 優先播放音訊檔案 (音訊 URL)，若網址無效、空值或播放失敗則自動降級為標準 TTS 語音朗讀
              */
             function queuePlaybackUntilGesture(audioUrl, fallbackText, rate) {
-                pendingPlayback = { audioUrl: audioUrl, fallbackText: fallbackText, rate: rate };
+                pendingPlayback = { audioUrl: audioUrl, fallbackText: fallbackText, rate: rate, gen: playbackGeneration };
                 releaseAudioPlaybackLock();
+                showTapToListenButton();
                 if (typeof showCoinToast === 'function') showCoinToast('請再點一下畫面或播放鍵，才能播放聲音');
             }
 
             function playAudioOrTTS(audioUrl, fallbackText, rate = 0.85) {
+                hideTapToListenButton(true);
                 try { stopSpeechRecognition(); } catch (e) {}
                 stopAllAudioPlayback();
                 if (typeof setAudioPlaybackBusy === 'function') setAudioPlaybackBusy(true);
@@ -226,6 +272,7 @@
                             audioStarted = true;
                             clearTimeout(stallTimer);
                             armAudioBusyWatchdog(20000);
+                            hideTapToListenButton(true);
                         }, { once: true });
 
                         const playPromise = audio.play();
@@ -318,6 +365,10 @@
                         retry.lang = targetLang;
                         retry.rate = rate;
                         activeSpeechUtterance = retry;
+                        retry.onstart = () => {
+                            armAudioBusyWatchdog(20000);
+                            hideTapToListenButton(true);
+                        };
                         retry.onend = () => {
                             if (activeSpeechUtterance === retry) activeSpeechUtterance = null;
                             releaseAudioPlaybackLock();
@@ -338,6 +389,7 @@
             utterance.onstart = () => {
                 ttsStarted = true;
                 armAudioBusyWatchdog(20000);
+                hideTapToListenButton(true);
             };
 
             const doSpeak = (u) => {
@@ -377,6 +429,7 @@
                     retry.onstart = () => {
                         ttsStarted = true;
                         armAudioBusyWatchdog(20000);
+                        hideTapToListenButton(true);
                     };
                     retry.onend = () => {
                         if (activeSpeechUtterance === retry) activeSpeechUtterance = null;

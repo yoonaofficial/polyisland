@@ -217,6 +217,7 @@ async function finishCurrentChallenge() {
     if (typeof beginExclusiveSettlement === 'function' && !beginExclusiveSettlement('challenge', runId)) return;
     setFinishButtonsDisabled(true);
     clearIdleTimer(); stopSpeechRecognition(); stopChallengeTimer();
+    if (typeof hideTapToListenButton === 'function') hideTapToListenButton(true);
 
     const isLadder = ladderSession.active;
     const isDirect = isLadder && ladderSession.route === 'direct';

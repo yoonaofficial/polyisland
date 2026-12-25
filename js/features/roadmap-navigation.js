@@ -487,6 +487,7 @@
             }
             if (typeof applyAnswerModeUI === 'function') applyAnswerModeUI();
             else if (typeof syncGlobalAnswerModeToggle === 'function') syncGlobalAnswerModeToggle();
+            if (typeof hideTapToListenButton === 'function' && !(String(stepId).startsWith('step-quiz-'))) hideTapToListenButton(true);
 
             const isWelcome = stepId === 'step-welcome';
             const isDoingQuiz = stepId.startsWith('step-quiz-') || stepId === 'step-grammar';

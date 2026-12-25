@@ -868,6 +868,7 @@ function ladderPostFinish() {
 function ladderAbort() {
     const S = ladderSession;
     if (!S.active) return;
+    if (typeof hideTapToListenButton === 'function') hideTapToListenButton(true);
     ladderStopFluency(true);
     if (S.route === 'direct' && S.presented > 0 && typeof consumeHeartForDirectFail === 'function') consumeHeartForDirectFail();
     if (S.items && S.items.some(i => i.touched)) ladderSaveState();
