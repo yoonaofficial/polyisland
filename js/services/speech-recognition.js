@@ -649,6 +649,13 @@
          * 取得瀏覽器支援的 MediaRecorder MIME（iPhone 優先 mp4）
          * 依序檢查，回傳第一個支援的格式；建立 Recorder 與 Blob 必須用同一個值
          */
+        function isIOSSafariBrowser() {
+            const ua = String((typeof navigator !== 'undefined' && navigator.userAgent) || '');
+            const iOS = /iP(hone|ad|od)/i.test(ua) || (typeof navigator !== 'undefined' && navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+            const safari = /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS|Chrome|Android/i.test(ua);
+            return !!(iOS && safari);
+        }
+
         function getSupportedMimeType() {
             if (!window.MediaRecorder || typeof MediaRecorder.isTypeSupported !== 'function') {
                 return '';
@@ -1396,7 +1403,10 @@
                         return;
                     }
                     // 並行啟動 MediaRecorder 備份（iPhone 可回放）
-                    try { startMediaRecording(); } catch (e) { console.warn(e); }
+                    // iOS Safari 與語音辨識共用音訊階段，備份錄音會讓後續辨識失效，所以只在其他平台啟動。
+                    if (!isIOSSafariBrowser()) {
+                        try { startMediaRecording(); } catch (e) { console.warn(e); }
+                    }
 
                     var startedRec = recognition;
                     setTimeout(function () {

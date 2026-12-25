@@ -258,12 +258,30 @@ async function testSpeechRecoveryThenTyping() {
   assert(created === 2, '改用打字後不可再無限重建辨識');
 }
 
+function testIOSSafariMediaRecorderGuard() {
+  const speech = read('js/services/speech-recognition.js');
+  assert(/function isIOSSafariBrowser\(/.test(speech), '應以 UA 判斷 iOS Safari');
+  assert(/if \(!isIOSSafariBrowser\(\)\) \{\s*try \{ startMediaRecording\(\); \}/.test(speech), '只有非 iOS Safari 才啟動備份 MediaRecorder');
+  assert(/startMediaRecording\(\)/.test(speech), '其他平台仍保留原本的 MediaRecorder 備份錄音');
+
+  const context = { navigator: { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1', platform: 'iPhone', maxTouchPoints: 5 }, console, setTimeout, clearTimeout };
+  context.window = context;
+  context.document = { getElementById() { return null; }, querySelector() { return null; }, querySelectorAll() { return []; }, addEventListener() {} };
+  vm.createContext(context);
+  vm.runInContext(speech, context);
+  assert(context.isIOSSafariBrowser() === true, 'iPhone Safari 應判定為 iOS Safari');
+  context.navigator.userAgent = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+  context.navigator.platform = 'Linux armv8l';
+  assert(context.isIOSSafariBrowser() === false, 'Android Chrome 不應套用 iOS Safari 的備份錄音限制');
+}
+
 async function main() {
   await testTurnTaking();
   await testStaleSfxDropped();
   await testMicReleaseDelay();
   await testWebAudioSfxFallback();
   await testSpeechRecoveryThenTyping();
+  testIOSSafariMediaRecorderGuard();
   if (failures.length) {
     console.error(`\nFAILED: ${failures.length} 項失敗，${passed} 項通過`);
     process.exit(1);
