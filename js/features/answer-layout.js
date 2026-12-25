@@ -553,9 +553,12 @@
                 vv.addEventListener('scroll', scheduleUpdate, { passive: true });
             }
             window.addEventListener('resize', scheduleUpdate, { passive: true });
-            document.addEventListener('focusin', () => {
+            document.addEventListener('focusin', (e) => {
                 scheduleUpdate();
-                try { window.scrollTo(0, 0); } catch (e) {}
+                const el = e.target;
+                if (el && el.matches && el.matches('.answer-typing-input, #input-word-choice-typed, #input-block-typed')) {
+                    try { window.scrollTo(0, 0); } catch (err) {}
+                }
             }, { passive: true });
             document.addEventListener('focusout', () => setTimeout(scheduleUpdate, 120), { passive: true });
             updateOffset();
