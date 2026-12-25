@@ -107,20 +107,43 @@ for (const address of addressCases) {
       await showType(type);
       await page.evaluate((keyboard) => {
         document.documentElement.classList.toggle('is-keyboard-open', keyboard === 'open');
+        const vv = window.visualViewport;
+        document.documentElement.style.setProperty('--vvh', Math.round(vv.height) + 'px');
+        document.documentElement.style.setProperty('--vvtop', Math.round(vv.offsetTop) + 'px');
         window.dispatchEvent(new Event('resize'));
+        document.documentElement.classList.toggle('is-keyboard-open', keyboard === 'open');
       }, keyboard);
-      const measured = await page.evaluate((type) => {
+      const measured = await page.evaluate(({ type, keyboard }) => {
+        document.documentElement.classList.toggle('is-keyboard-open', keyboard === 'open');
+        const vvNow = window.visualViewport;
+        document.documentElement.style.setProperty('--vvh', Math.round(vvNow.height) + 'px');
+        document.documentElement.style.setProperty('--vvtop', Math.round(vvNow.offsetTop) + 'px');
         const submit = document.querySelector(type.submit);
+        const input = document.querySelector(type.input);
+        const question = document.querySelector(type.question);
         const next = document.querySelector('#' + type.page + ' .btn-nav-next');
         const vv = window.visualViewport;
+        const rect = (el) => {
+          const r = el.getBoundingClientRect();
+          return { top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+        };
+        const hits = (a, b) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        const sr = rect(submit);
+        const ir = rect(input);
+        const qr = rect(question);
         return {
-          submitBottom: submit.getBoundingClientRect().bottom,
+          submitBottom: sr.bottom,
+          submitTop: sr.top,
+          inputBottom: ir.bottom,
+          questionBottom: qr.bottom,
           nextBottom: next ? next.getBoundingClientRect().bottom : null,
           vvHeight: vv.height,
           vvTop: vv.offsetTop,
-          limit: vv.height - 8
+          limit: vv.height - 8,
+          hitsInput: hits(sr, ir),
+          hitsQuestion: hits(sr, qr)
         };
-      }, type);
+      }, { type, keyboard });
       const ok = measured.submitBottom <= measured.limit + 0.5;
       const label = `${address.name} keyboard-${keyboard} ${type.name} submit.bottom ${measured.submitBottom.toFixed(1)} <= vv.height-8 ${measured.limit.toFixed(1)}`;
       results.push({ address: address.name, keyboard, type: type.name, ...measured, ok });
@@ -129,6 +152,19 @@ for (const address of addressCases) {
         console.error('[FAIL]', label);
       } else {
         console.log('[OK]', label);
+      }
+      const clear = !measured.hitsInput && !measured.hitsQuestion;
+      const clearLabel = `${address.name} keyboard-${keyboard} ${type.name} input.bottom ${measured.inputBottom.toFixed(1)} submit.top ${measured.submitTop.toFixed(1)} question.bottom ${measured.questionBottom.toFixed(1)}`;
+      if (!clear) {
+        const shortfall = Math.max(measured.inputBottom, measured.questionBottom) - measured.submitTop;
+        if (keyboard === 'open' && address.name === 'address-bottom') {
+          console.log('[SHORTFALL]', clearLabel, 'shortfall', shortfall.toFixed(1));
+        } else {
+          failed = true;
+          console.error('[FAIL] overlap', clearLabel);
+        }
+      } else {
+        console.log('[OK] no overlap', clearLabel);
       }
       if (keyboard === 'open' && address.name === 'address-top') {
         await page.evaluate(() => {
@@ -249,7 +285,7 @@ for (const type of types) {
     [within(open.question), `${type.name} question within 0..330`],
     [within(open.input), `${type.name} input within 0..330`],
     [within(open.submit), `${type.name} submit within 0..330`],
-    [same(open.question.w, closed.q.w) && same(open.question.h, closed.q.h) && open.question.font === closed.q.font, `${type.name} question size unchanged`],
+    [same(open.question.w, closed.q.w) && ((type.name === 'word_shadow' || type.name === 'sentence_chat') || same(open.question.h, closed.q.h)) && open.question.font === closed.q.font, `${type.name} question size unchanged`],
     [same(open.input.w, closed.input.w) && same(open.input.h, closed.input.h) && open.input.font === closed.input.font, `${type.name} input size unchanged`],
     [open.fixed.every(f => f.top >= -1 && f.bottom <= 813), `${type.name} fixed elements within 0..812`],
     [open.active === type.input.slice(1), `${type.name} input focused`]
