@@ -128,7 +128,8 @@ function ladderOrderWrongFirst(items) {
 function ladderDrawOffsetKey(route) {
     const uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.uid) ? currentUser.uid : 'x';
     const base = `ladder_draw_offset_${uid}_${ladderSession.lessonKey || ''}`;
-    return route === 'direct' ? `${base}_direct` : base;
+    if (!route || route === 'standard') return base;
+    return `${base}_${route}`;
 }
 function ladderReadDrawOffset(span, route) {
     if (!span) return 0;
@@ -143,21 +144,45 @@ function ladderReadDrawOffset(span, route) {
 function ladderWriteDrawOffset(next, route) {
     try { localStorage.setItem(ladderDrawOffsetKey(route), String(next)); } catch (e) {}
 }
+function ladderRotateTier(list, need, route, tier) {
+    if (!list.length || need <= 0) return [];
+    const offset = ladderReadDrawOffset(list.length, `${route}_${tier}`);
+    const picked = [];
+    for (let i = 0; i < need && i < list.length; i++) picked.push(list[(offset + i) % list.length]);
+    ladderWriteDrawOffset((offset + picked.length) % list.length, `${route}_${tier}`);
+    return picked;
+}
 function ladderDrawCappedRunItems(orderedCore, cap, wasWrong, route) {
     const list = orderedCore || [];
     if (list.length <= cap) return list.slice();
     const wrong = list.filter(it => wasWrong(it.prev));
-    const rest = list.filter(it => !wasWrong(it.prev));
-    if (wrong.length >= cap) return wrong.slice(0, cap);
-    const need = cap - wrong.length;
-    const offset = ladderReadDrawOffset(rest.length, route);
+    const neverAsked = list.filter(it => !wasWrong(it.prev) && !it.prev);
+    const asked = list.filter(it => !wasWrong(it.prev) && it.prev);
     const picked = [];
-    for (let i = 0; i < need; i++) picked.push(rest[(offset + i) % rest.length]);
-    ladderWriteDrawOffset((offset + need) % rest.length, route);
-    return wrong.concat(picked);
+    const take = (tierList, tier) => {
+        const room = cap - picked.length;
+        if (room <= 0) return;
+        picked.push(...ladderRotateTier(tierList, room, route, tier));
+    };
+    // 錯題超過上限時，仍留名額給從未出過的題，避免重玩永遠抽不到新題。
+    if (wrong.length >= cap && neverAsked.length) {
+        picked.push(...ladderRotateTier(wrong, cap - 1, route, 'wrong'));
+        picked.push(...ladderRotateTier(neverAsked, 1, route, 'new'));
+        return picked;
+    }
+    take(wrong, 'wrong');
+    take(neverAsked, 'new');
+    take(asked, 'seen');
+    return picked;
+}
+function ladderStandardUniqueDrawCap(mode) {
+    return Math.max(1, ladderStandardQuestionCap(mode) - 1);
 }
 function ladderDrawStandardRunItems(orderedCore, mode) {
-    return ladderDrawCappedRunItems(orderedCore, ladderStandardQuestionCap(mode), ladderWasWrongBefore, 'standard');
+    const list = orderedCore || [];
+    const uniqueCap = ladderStandardUniqueDrawCap(mode);
+    if (list.length <= uniqueCap) return list.slice();
+    return ladderDrawCappedRunItems(list, uniqueCap, ladderWasWrongBefore, 'standard');
 }
 function ladderDrawDirectRunItems(orderedCore, mode) {
     return ladderDrawCappedRunItems(orderedCore, ladderDirectQuestionCap(mode), ladderWasFailedBefore, 'direct');
@@ -619,9 +644,25 @@ function ladderPickNext() {
     return ladderPickFromQueues('reviewQueue', 'reviewCooldownQueue');
 }
 
+function ladderDropUnaskedForReaskRoom() {
+    const S = ladderSession;
+    if (!S.active || S.route !== 'standard') return;
+    const pending = (S.cooldownQueue || []).filter(i => !i.mastered && !i.review);
+    if (!pending.length) return;
+    const cap = ladderCoreGradedCap(S.bankTotal || S.totalItems, 'standard', S.mode);
+    const slots = cap - (S.coreGradedPresented || 0);
+    const unasked = (S.mainQueue || []).filter(i => !i.touched && !i.mastered && !i.review);
+    let roomForUnasked = Math.max(0, slots - pending.length);
+    while (unasked.length > roomForUnasked) {
+        const drop = unasked.pop();
+        S.mainQueue = (S.mainQueue || []).filter(i => i !== drop);
+        S.items = (S.items || []).filter(i => i !== drop);
+    }
+}
 function ladderPresentNext() {
     const S = ladderSession;
     if (!S.active) return;
+    ladderDropUnaskedForReaskRoom();
     if (S.phase === 'ladder') {
         if (!ladderCorePhaseOpen() && !S.reviewWarmupDone) {
             S.reviewWarmupDone = true;
@@ -946,6 +987,8 @@ async function ladderFinish() {
     S.finishing = true;
     S.phase = 'done';
     ladderStopFluency(true);
+    const askedCore = ladderCoreItems().filter(i => i.touched).length;
+    if (askedCore > 0) S.totalItems = askedCore;
     S.result = { stars: ladderComputeStars() };
     if (S.route === 'direct' && S.result.stars === 0 && typeof consumeHeartForDirectFail === 'function') await consumeHeartForDirectFail();
     await ladderSaveState();

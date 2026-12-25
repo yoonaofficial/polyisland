@@ -336,7 +336,7 @@ async function runLadderTests() {
       const label = `${n} 題／${route === 'direct' ? '直接挑戰' : '標準路線'}／全對`;
       assert(result.finished, `${label}：應完成結算`);
       if (route === 'standard') {
-        const expectMastered = Math.min(n, 12);
+        const expectMastered = Math.min(n, 11);
         assert(result.stars === 3, `${label}：本場全對應得 3 星，實際 ${result.stars}（mid=${result.firstPassMid}, high=${result.firstPassHigh}, mastered=${result.mastered}, graded=${result.coreGraded}）`);
         assert(result.mastered === expectMastered, `${label}：本場抽出題應全部熟練，實際 ${result.mastered}`);
         assert(result.stages.every(stage => stage === 2), `${label}：標準路線關卡只能出第 2 階，實際 ${result.stages.join(',')}`);

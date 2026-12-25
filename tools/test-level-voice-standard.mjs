@@ -308,12 +308,12 @@ async function testStandardRoute() {
     over.ladderSession.current.hintUsed = false;
     over.ladderAdvance();
   }
-  assert(overCount === 12, `句子跟讀題數多於上限時單場最多 12 題，實際 ${overCount}`);
-  assert(over.ladderSession.practiceFirstMid === 12, `超過上限時只應累計實際考過的首次答對，實際 ${over.ladderSession.practiceFirstMid}`);
-  assert(over.ladderSession.totalItems === 12, `超過上限時熟練分母應為本場抽出題數，實際 ${over.ladderSession.totalItems}`);
+  assert(overCount === 11, `句子跟讀題數多於上限時應保留 1 次重出空位，實際出題 ${overCount}`);
+  assert(over.ladderSession.practiceFirstMid === 11, `超過上限時只應累計實際考過的首次答對，實際 ${over.ladderSession.practiceFirstMid}`);
+  assert(over.ladderSession.totalItems === 11, `超過上限時熟練分母應為本場實際出過的題數，實際 ${over.ladderSession.totalItems}`);
   assert(over.ladderComputeStars() === 3, `16 題句子跟讀標準路線全對應得 3 星，實際 ${over.ladderComputeStars()}`);
   const overXp = over.calcUnifiedPracticeXp(over.ladderSession.totalItems, over.ladderSession.practiceFirstMid, 0, 0, 0);
-  assert(overXp.raw === 108, `16 題抽出 12 題全對 XP 應按 12 題計算為 108，實際 ${overXp.raw}`);
+  assert(overXp.raw === 99, `16 題標準路線全對 XP 應按實際出過的 11 題計算為 99，實際 ${overXp.raw}`);
 
   const nearCap = await beginStandard(12, 'standard');
   const missKey = nearCap.ladderSession.current.item.key;
@@ -383,8 +383,8 @@ async function testStandardRoute() {
     capped.ladderSession.current.hintUsed = false;
     capped.ladderAdvance();
   }
-  assert(cappedKeys.length === 12, `錯題超過上限時仍不可超過句子跟讀 12 題，實際 ${cappedKeys.length}`);
-  assert(cappedKeys.every(k => overWrong[k]), '錯題超過上限時，上限內應優先都是先前錯題');
+  assert(cappedKeys.length <= 12, `錯題超過上限時仍不可超過句子跟讀 12 次作答，實際 ${cappedKeys.length}`);
+  assert(cappedKeys.every(k => overWrong[k]), '全部都是上次錯題且沒有從未出過的題時，本場仍優先出錯題');
   assert(capped.ladderComputeStars() === 3, '錯題超過上限但本場全對，仍應以抽出題數拿到 3 星');
 
   const rotateStore = makeTestStorage();
@@ -392,12 +392,55 @@ async function testStandardRoute() {
   const rotateKeysA = rotateA.ladderSession.items.filter(i => !i.isReview).map(i => i.key);
   const rotateB = await beginStandard(16, 'standard', null, rotateStore);
   const rotateKeysB = rotateB.ladderSession.items.filter(i => !i.isReview).map(i => i.key);
-  assert(rotateKeysA.length === 12 && rotateKeysB.length === 12, '超過上限時每次只抽出 12 題');
+  assert(rotateKeysA.length === 11 && rotateKeysB.length === 11, '超過上限時標準路線每次抽出 11 題，保留重出空位');
   assert(rotateKeysA.join(',') !== rotateKeysB.join(','), `重玩應輪替補上其他題，避免每次都抽同一批，實際 ${rotateKeysA.join(',')} / ${rotateKeysB.join(',')}`);
 
   const underCap = await beginStandard(8, 'standard');
   assert(underCap.ladderSession.totalItems === 8, '題數未超過上限時分母維持原本題數');
   assert(underCap.ladderSession.items.filter(i => !i.isReview).map(i => i.key).join(',') === 'S:Q1,S:Q2,S:Q3,S:Q4,S:Q5,S:Q6,S:Q7,S:Q8', '題數未超過上限時順序維持原樣');
+
+  const room11 = await beginStandard(11, 'standard');
+  assert(room11.ladderSession.items.filter(i => !i.isReview).length === 11, '11 題句子跟讀應保留全部題目');
+  room11.ladderSession.current.passed = false;
+  room11.ladderSession.current.hintUsed = false;
+  const missed11 = room11.ladderSession.current.item.key;
+  room11.ladderAdvance();
+  const seen11 = [missed11];
+  let guard11 = 0;
+  while (room11.ladderSession.active && room11.ladderSession.phase === 'ladder' && room11.ladderSession.current && guard11++ < 20) {
+    seen11.push(room11.ladderSession.current.item.key);
+    room11.ladderSession.current.passed = true;
+    room11.ladderSession.current.hintUsed = false;
+    room11.ladderAdvance();
+  }
+  assert(seen11.filter(k => k === missed11).length === 2, `11 題關卡答錯後仍應重出，實際 ${seen11.join(',')}`);
+  assert(seen11.length <= 12, `11 題關卡作答次數不可超過 12，實際 ${seen11.length}`);
+
+  const room12 = await beginStandard(12, 'standard');
+  room12.ladderSession.current.passed = false;
+  room12.ladderSession.current.hintUsed = false;
+  const missed12 = room12.ladderSession.current.item.key;
+  room12.ladderAdvance();
+  const seen12 = [missed12];
+  let guard12 = 0;
+  while (room12.ladderSession.active && room12.ladderSession.phase === 'ladder' && room12.ladderSession.current && guard12++ < 20) {
+    seen12.push(room12.ladderSession.current.item.key);
+    room12.ladderSession.current.passed = true;
+    room12.ladderSession.current.hintUsed = false;
+    room12.ladderAdvance();
+  }
+  assert(seen12.filter(k => k === missed12).length === 2, `12 題滿上限關卡答錯後仍應重出，實際 ${seen12.join(',')}`);
+  assert(seen12.length <= 12, `12 題關卡作答次數不可超過 12，實際 ${seen12.length}`);
+
+  const mixedWrong = {};
+  for (let i = 1; i <= 11; i++) mixedWrong[`S:Q${i}`] = { lv: 2, ok: 0, w: 1, h: 0, lastWrong: 1, t: Date.now() };
+  const mixedStore = makeTestStorage();
+  const mixedA = await beginStandard(16, 'standard', mixedWrong, mixedStore);
+  const mixedKeysA = mixedA.ladderSession.items.filter(i => !i.isReview).map(i => i.key);
+  const mixedB = await beginStandard(16, 'standard', mixedWrong, mixedStore);
+  const mixedKeysB = mixedB.ladderSession.items.filter(i => !i.isReview).map(i => i.key);
+  assert(mixedKeysA.some(k => !mixedWrong[k]), `錯題超過上限時仍應抽到從未出過的題，實際 ${mixedKeysA.join(',')}`);
+  assert(mixedKeysA.join(',') !== mixedKeysB.join(','), '錯題超過上限時，從未出過的題應在重玩間輪替');
 
   const challengePerfect = await beginStandard(16, 'direct');
   const challengeKeys = challengePerfect.ladderSession.items.filter(i => !i.isReview).map(i => i.key);
