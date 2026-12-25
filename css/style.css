@@ -3006,6 +3006,13 @@ html.is-keyboard-open #btn-global-answer-mode-toggle.global-answer-mode-toggle {
     bottom: max(12px, calc(var(--kb-offset, 0px) + 8px));
 }
 
+.answer-typing-input.is-typing-hint,
+#input-word-choice-typed.is-typing-hint,
+#input-block-typed.is-typing-hint {
+    outline: 3px solid #1cb0f6;
+    outline-offset: 2px;
+}
+
 /* 自動播放被擋時的「點我聽」：置中大鍵，不蓋住錄音、切換與作答 */
 .btn-tap-to-listen {
     position: fixed;

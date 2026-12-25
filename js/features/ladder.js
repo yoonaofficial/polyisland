@@ -460,6 +460,7 @@ function ladderShowRouteModal() {
 }
 
 async function ladderChooseRoute(route) {
+    if (typeof focusTypingInputFromStartGesture === 'function') focusTypingInputFromStartGesture();
     const e = ladderPendingEntry;
     if (!e) return;
     if (route === 'direct' && typeof getHearts === 'function' && getHearts() <= 0) {
@@ -543,6 +544,7 @@ async function ladderOpenFlashcards() {
 }
 function ladderBackFromList() { goToStep('step-lesson'); }
 function ladderStartFromList() {
+    if (typeof focusTypingInputFromStartGesture === 'function') focusTypingInputFromStartGesture();
     const e = ladderPendingEntry;
     if (e && e.canLadder === false && typeof openOldModeTypeModal === 'function') openOldModeTypeModal(e.unitId, e.lesson, e.mode, e.label);
     else ladderShowRouteModal();
@@ -761,6 +763,7 @@ function ladderStopFluencyOnSubmit() {
 function ladderAdvance() {
     const S = ladderSession;
     const c = S.current;
+    if (typeof keepTypingFocus === 'function') keepTypingFocus();
     if (typeof isSettlementOpen === 'function' && isSettlementOpen()) return;
     if (!S.active || !c || S.advanceWaiting) return;
     if (typeof lockNextButtonsForAdvance === 'function' && !lockNextButtonsForAdvance()) return;
@@ -772,6 +775,7 @@ function ladderAdvance() {
         ladderStopFluency(true);
         ladderResolveLadderAnswer(c);
         ladderPresentNext();
+        if (typeof clearTypingInputKeepFocus === 'function') clearTypingInputKeepFocus();
     };
     if (typeof waitForAnswerSfx === 'function') {
         S.advanceWaiting = true;
